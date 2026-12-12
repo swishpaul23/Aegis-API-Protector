@@ -31,6 +31,10 @@ class BudgetExceeded(AgentError):
     """The per-run LLM call budget ran out."""
 
 
+class ProviderUnavailable(AgentError):
+    """The LLM provider kept failing transiently, or the circuit breaker is open."""
+
+
 INPUT_USD_PER_MTOK = 0.10  # Haiku 5.5 list prices
 OUTPUT_USD_PER_MTOK = 0.50
 
@@ -73,6 +77,7 @@ class Proposer(Protocol):
 __all__ = [
     "AgentError",
     "BudgetExceeded",
+    "ProviderUnavailable",
     "ProposalRequest",
     "Proposer",
     "Usage",
