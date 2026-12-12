@@ -23,6 +23,7 @@ from aegis_healer.cli.common import (
     safe,
 )
 from aegis_healer.healer import Healer
+from aegis_healer.logs import attach_file_log
 from aegis_healer.notify import PendingNotice, webhook_notifier
 
 EXIT = {"ok": 0, "healed": 0, "pending": 1, "failed": 2}
@@ -116,6 +117,9 @@ def check(
         on_pending=_env_notifier(),
         meaning=False if no_meaning else None,
     )
+    root = getattr(healer.store, "root", None)
+    if root is not None and not dry_run:
+        attach_file_log(root)
     if healer.proposer is None:
         console.print("[dim]Agent disabled (no ANTHROPIC_API_KEY): rules only.[/dim]")
     try:

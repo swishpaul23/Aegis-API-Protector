@@ -290,3 +290,21 @@ def test_unmappable_reason_printed_once(env):
     assert r.exit_code == 2, r.output
     assert r.output.count("REASON-XYZ") == 1
     assert "Cannot heal without changing your model" in r.output
+
+
+def test_cli_check_writes_aegis_log(env):
+    import json
+
+    store, _ = env
+    r = run("check", "http://x", "--model", MODEL)
+    assert r.exit_code == 0, r.output
+    lines = (store.root / "aegis.log").read_text().splitlines()
+    events = [json.loads(line)["event"] for line in lines]
+    assert "run_finished" in events
+
+
+def test_cli_no_log_file(env):
+    store, _ = env
+    r = run("--no-log-file", "check", "http://x", "--model", MODEL)
+    assert r.exit_code == 0, r.output
+    assert not (store.root / "aegis.log").exists()

@@ -4,16 +4,15 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
 import secrets
-import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from aegis_healer.fsutil import atomic_write, ensure_gitignore
 from aegis_healer.paths import model_key as key_of
 
 if TYPE_CHECKING:
@@ -53,18 +52,6 @@ class ReplayResult(BaseModel):
     )
 
 
-def atomic_write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text)
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
-
-
 def _dedupe(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     seen: set[str] = set()
     out = []
@@ -88,12 +75,7 @@ class Quarantine:
         self.dir = self.root / "quarantine"
 
     def _ensure_gitignore(self) -> None:
-        path = self.root / ".gitignore"
-        existing = path.read_text(encoding="utf-8") if path.exists() else ""
-        if _IGNORE_LINE in existing.splitlines():
-            return
-        sep = "" if not existing or existing.endswith("\n") else "\n"
-        atomic_write(path, f"{existing}{sep}{_IGNORE_LINE}\n")
+        ensure_gitignore(self.root, _IGNORE_LINE)
 
     def add(
         self,

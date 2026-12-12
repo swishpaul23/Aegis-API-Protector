@@ -9,6 +9,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from aegis_healer.healer import Healer, HealResult, Status
+from aegis_healer.logs import run_context
 from aegis_healer.paths import model_key
 from aegis_healer.quarantine import Quarantine, apply_replay, replay
 
@@ -46,6 +47,10 @@ class Pipeline:
         kept. Records sunk before the failure will be sunk again on the next fetch, so sinks
         must be idempotent (upsert by key).
         """
+        with run_context():
+            return self._run()
+
+    def _run(self) -> PipelineRun:
         payload = self.fetch()  # errors propagate: the caller's scheduler retries
         result = self.healer.validate(payload, self.model, self.records_path)
         loaded = 0

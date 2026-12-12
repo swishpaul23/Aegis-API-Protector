@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from aegis_healer.agent import AgentError, BudgetExceeded, ProposalRequest, Proposer, Usage
 from aegis_healer.agent.privacy import Privacy, has_data_like_segment, mask_path, prepare_samples
 from aegis_healer.detect import detect_drift, soft_missing
-from aegis_healer.logs import current_run_id
+from aegis_healer.logs import current_run_id, log_event, run_context
 from aegis_healer.mapping import apply_mappings
 from aegis_healer.matcher import match
 from aegis_healer.meaning.config import MeaningConfig, load_config
@@ -327,6 +327,28 @@ class Healer:
         payload: dict[str, Any] | list[dict[str, Any]],
         model: type[BaseModel],
         records_path: str | None = None,
+    ) -> HealResult:
+        with run_context():
+            key = model_key(model)
+            log_event("run_started", model_key=key)
+            result = self._validate_logged(payload, model, records_path)
+            log_event(
+                "run_finished",
+                model_key=key,
+                status=result.status,
+                count=result.failed_records,
+                calls=result.usage.calls,
+                input_tokens=result.usage.input_tokens,
+                output_tokens=result.usage.output_tokens,
+                est_cost_usd=round(result.usage.est_cost_usd, 6),
+            )
+            return result
+
+    def _validate_logged(
+        self,
+        payload: dict[str, Any] | list[dict[str, Any]],
+        model: type[BaseModel],
+        records_path: str | None,
     ) -> HealResult:
         result, failing, count = self._validate(payload, model, records_path)
         result.schema_status = result.status
