@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from aegis_healer.agent import AgentError, BudgetExceeded, ProposalRequest, Proposer, Usage
 from aegis_healer.agent.privacy import Privacy, has_data_like_segment, mask_path, prepare_samples
 from aegis_healer.detect import detect_drift, soft_missing
+from aegis_healer.logs import current_run_id, log_event, run_context, sig_hash
 from aegis_healer.mapping import apply_mappings
 from aegis_healer.matcher import match
 from aegis_healer.meaning.config import MeaningConfig, load_config
@@ -21,7 +22,7 @@ from aegis_healer.notify import PendingNotice
 from aegis_healer.paths import flatten, get_path, model_key, model_paths
 from aegis_healer.quarantine import Quarantine
 from aegis_healer.runlog import RunRecord, append_run, run_message
-from aegis_healer.store import MappingStore, default_store, merge
+from aegis_healer.store import MappingStore, default_store, effective_rejection, merge
 from aegis_healer.types import (
     DriftReport,
     FieldMapping,
@@ -35,6 +36,29 @@ from aegis_healer.validate import validate_patch
 
 Status = Literal["ok", "healed", "pending", "failed"]
 MAX_SCAN = 50  # failing records inspected to find distinct drift shapes
+
+
+class UnexpectedErrorRate(RuntimeError):
+    """More than half of the records hit an unexpected (non-data) error: likely a bug."""
+
+    def __init__(self) -> None:
+        super().__init__("more than 50% of records hit an unexpected error")
+
+
+def check_unexpected(crashed: list[tuple[dict[str, Any], str]], total: int, key: str) -> None:
+    """Log crashed records (type only) and abort when they are more than half of `total`."""
+    if not crashed:
+        return
+    log_event(
+        "unexpected_record_error",
+        logging.WARNING,
+        model_key=key,
+        count=len(crashed),
+        error_type=crashed[0][1],
+    )
+    if len(crashed) * 2 > total:
+        log_event("run_aborted", logging.ERROR, model_key=key, count=len(crashed))
+        raise UnexpectedErrorRate()
 
 
 class DriftError(Exception):
@@ -213,8 +237,15 @@ class Healer:
     @staticmethod
     def _split(
         records: list[dict[str, Any]], mappings: list[FieldMapping], model: type[BaseModel]
-    ) -> tuple[list[BaseModel], list[dict[str, Any]]]:
-        valid, failing = [], []
+    ) -> tuple[list[BaseModel], list[dict[str, Any]], list[tuple[dict[str, Any], str]]]:
+        """(valid models, failing raw records, crashed (raw, error type)).
+
+        Bad data (validation, conversion, missing keys) makes a record fail. Any other
+        exception (a bug, often in the user's own validator) also makes it fail, and is
+        reported in `crashed` so the caller can keep it out of drift analysis and apply
+        the abort guard. Exception messages are never kept: they can embed values.
+        """
+        valid, failing, crashed = [], [], []
         for raw in records:
             try:
                 mapped = apply_mappings(raw, mappings)
@@ -222,12 +253,16 @@ class Healer:
             except (ValidationError, ValueError, KeyError):
                 failing.append(raw)
                 continue
+            except Exception as exc:  # isolate: one broken record never stops the run
+                failing.append(raw)
+                crashed.append((raw, type(exc).__name__))
+                continue
             # Valid, but a renamed optional field would silently lose its data.
             if soft_missing(mapped, model):
                 failing.append(raw)
             else:
                 valid.append(obj)
-        return valid, failing
+        return valid, failing, crashed
 
     @staticmethod
     def _safe_apply(raw: dict[str, Any], mappings: list[FieldMapping]) -> dict[str, Any]:
@@ -250,6 +285,31 @@ class Healer:
         # Pending files are committed to git: never store data-like keys, whatever the mode.
         safe_report = mask_report(report) if report is not None else report
         return self.store.add_pending(key, proposed, safe_report), True
+
+    def _rejections_for(self, key: str, report: DriftReport) -> list[tuple[int, str, frozenset]]:
+        """(fix id, reason, agent-mapping signature) of rejections that apply to this drift.
+
+        A rejection applies while the drift signature is the one the rejected fix was
+        proposed for; bad-data and unsure are kept for audit only.
+        """
+        lister = getattr(self.store, "list_rejected", None)
+        if lister is None:
+            return []
+        try:
+            items = lister(key)
+        except (OSError, ValueError):
+            return []
+        sig = _signature(mask_report(report))
+        out = []
+        for item in items:
+            rejection = effective_rejection(item)
+            if rejection is None or rejection.reason in ("bad-data", "unsure"):
+                continue
+            if item.report is None or _signature(item.report) != sig:
+                continue
+            agent = [m for m in item.patch.mappings if m.origin == "agent"]
+            out.append((item.id, rejection.reason, _mapping_sig(agent)))
+        return out
 
     def _reusable_pending(
         self,
@@ -327,6 +387,28 @@ class Healer:
         model: type[BaseModel],
         records_path: str | None = None,
     ) -> HealResult:
+        with run_context():
+            key = model_key(model)
+            log_event("run_started", model_key=key)
+            result = self._validate_logged(payload, model, records_path)
+            log_event(
+                "run_finished",
+                model_key=key,
+                status=result.status,
+                count=result.failed_records,
+                calls=result.usage.calls,
+                input_tokens=result.usage.input_tokens,
+                output_tokens=result.usage.output_tokens,
+                est_cost_usd=round(result.usage.est_cost_usd, 6),
+            )
+            return result
+
+    def _validate_logged(
+        self,
+        payload: dict[str, Any] | list[dict[str, Any]],
+        model: type[BaseModel],
+        records_path: str | None,
+    ) -> HealResult:
         result, failing, count = self._validate(payload, model, records_path)
         result.schema_status = result.status
         # A healed run's `failing` lists records the fix healed: nothing to quarantine.
@@ -400,7 +482,7 @@ class Healer:
             try:
                 mapped = apply_mappings(raw, in_effect)
                 model.model_validate(mapped)
-            except (ValidationError, ValueError, KeyError):
+            except Exception:  # noqa: S112 - bad data or a crashing validator: not a sample
                 continue
             if not soft_missing(mapped, model):
                 pairs.append((raw, mapped))
@@ -578,6 +660,11 @@ class Healer:
                 log.warning("could not quarantine records: %s", type(exc).__name__)
             if result.schema_status in ("ok", "healed"):
                 result.quarantine_id = result.meaning_quarantine_id
+        if count:
+            try:
+                quarantine.warn_if_large(key)
+            except (OSError, ValueError):
+                pass
         return count
 
     def _log_run(self, model: type[BaseModel], result: HealResult, count: int) -> None:
@@ -594,6 +681,7 @@ class Healer:
             pending_id=result.pending_id,
             usage=result.usage,
             message=run_message(result.status, result.message, self.privacy),
+            run_id=current_run_id(),
         )
         try:
             append_run(root, record)
@@ -622,15 +710,26 @@ class Healer:
 
         key = model_key(model)
         active = self.store.get_active(key)
-        valid, failing = self._split(records, active, model)
+        valid, failing, crashed = self._split(records, active, model)
         if not failing:
             return HealResult(status="ok", records=valid)
+        check_unexpected(crashed, len(records), key)
         if failing_out is not None:
             failing_out.extend(failing)
+        # Crashed records are quarantined, never analysed: they would crash drift checks too.
+        broken = {id(raw) for raw, _ in crashed}
+        drifted = [raw for raw in failing if id(raw) not in broken]
+        if not drifted:
+            return HealResult(
+                status="failed",
+                records=valid,
+                failed_records=len(failing),
+                message=f"{len(crashed)} record(s) hit an unexpected error.",
+            )
 
         # Records can drift in different ways in one batch: heal each shape in turn.
         groups: dict[tuple, list[dict[str, Any]]] = {}
-        for raw in failing[:MAX_SCAN]:
+        for raw in drifted[:MAX_SCAN]:
             sig = _signature(detect_drift(self._safe_apply(raw, active), model))
             groups.setdefault(sig, []).append(raw)
 
@@ -669,6 +768,25 @@ class Healer:
             if det.unresolved and self.proposer is None:
                 no_agent += det.unresolved
             elif det.unresolved:
+                rejections = self._rejections_for(key, report)
+                wont = next((r for r in rejections if r[1] == "wont-heal"), None)
+                if wont is not None:
+                    log_event(
+                        "fix_suppressed",
+                        model_key=key,
+                        rejection_id=wont[0],
+                        reason_code=wont[1],
+                        signature=sig_hash(_signature(mask_report(report))),
+                    )
+                    return HealResult(
+                        usage=usage,
+                        status="failed",
+                        records=valid,
+                        failed_records=len(failing),
+                        report=report,
+                        message=f"Suppressed by rejection #{wont[0]} (wont-heal).",
+                    )
+                blocked = [(rid, sig) for rid, reason, sig in rejections if reason != "wont-heal"]
                 used = {s for m in det.resolved for s in m.sources}
                 first = flatten(samples[0])
                 request = ProposalRequest(
@@ -691,7 +809,24 @@ class Healer:
                     current: list[FieldMapping] = current,
                     det_resolved: list[FieldMapping] = det.resolved,
                     raw_samples: list[dict[str, Any]] = raw_samples,
+                    blocked: list[tuple[int, frozenset]] = blocked,
                 ) -> PatchCheck:
+                    proposal = _mapping_sig(_rebase(p.mappings, current))
+                    for rid, rejected in blocked:
+                        if rejected and proposal == rejected:
+                            log_event(
+                                "fix_suppressed",
+                                model_key=key,
+                                rejection_id=rid,
+                                reason_code="wrong-mapping",
+                            )
+                            return PatchCheck(
+                                ok=False,
+                                errors=[
+                                    f"mapping rejected by a reviewer (fix #{rid}); "
+                                    "propose a different one"
+                                ],
+                            )
                     added = _rebase(det_resolved + p.mappings, current)
                     return validate_patch(
                         merge(current, added),
@@ -765,7 +900,7 @@ class Healer:
             base.message = "Proposed fix failed validation: " + "; ".join(check_result.errors[:5])
             return base
 
-        healed, still_failing = self._split(records, combined, model)
+        healed, still_failing, _ = self._split(records, combined, model)
         agent_ok = not agent_mappings or (
             self.threshold < 1.0 and all(m.confidence >= self.threshold for m in agent_mappings)
         )

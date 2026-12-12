@@ -9,8 +9,9 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from aegis_healer.healer import Healer, HealResult, Status
+from aegis_healer.logs import run_context
 from aegis_healer.paths import model_key
-from aegis_healer.quarantine import Quarantine, apply_replay, replay
+from aegis_healer.quarantine import MAX_AGE_DAYS, Quarantine, apply_replay, replay
 
 
 class PipelineRun(BaseModel):
@@ -31,12 +32,14 @@ class Pipeline:
         sink: Callable[[list[BaseModel]], None],
         healer: Healer | None = None,
         records_path: str | None = None,
+        quarantine_max_age_days: int | None = MAX_AGE_DAYS,
     ) -> None:
         self.fetch = fetch
         self.model = model
         self.sink = sink
         self.healer = healer or Healer()
         self.records_path = records_path
+        self.quarantine_max_age_days = quarantine_max_age_days  # None or 0: never expire
 
     def run(self) -> PipelineRun:
         """Fetch, heal, load, then release approved quarantined records.
@@ -46,6 +49,10 @@ class Pipeline:
         kept. Records sunk before the failure will be sunk again on the next fetch, so sinks
         must be idempotent (upsert by key).
         """
+        with run_context():
+            return self._run()
+
+    def _run(self) -> PipelineRun:
         payload = self.fetch()  # errors propagate: the caller's scheduler retries
         result = self.healer.validate(payload, self.model, self.records_path)
         loaded = 0
@@ -58,6 +65,9 @@ class Pipeline:
         remaining = 0
         if root is not None:
             quarantine = Quarantine(Path(root))
+            if self.quarantine_max_age_days:
+                # Expire first: an expired record is exported for a human, never replayed.
+                quarantine.expire(self.quarantine_max_age_days, model_key(self.model))
             released = replay(quarantine, self.healer, self.model, remove=False)
             if released.released:
                 # Records the fetch re-served were already delivered this run.

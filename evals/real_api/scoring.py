@@ -26,10 +26,9 @@ OUTCOMES: tuple[Outcome, ...] = (
     "correct_refusal",
     "safe_deferral",
     "crashed",
-    "agent_error",  # agent called but never answered (outage/bad key); in N, as a failure
+    "agent_error",
     "not_breaking",
 )
-# Outcomes that are not part of the denominator N: the change did not break the model.
 EXCLUDED_FROM_N: frozenset[str] = frozenset({"not_breaking"})
 
 
@@ -51,7 +50,7 @@ def classify(case: Case, result: HealResult | None, expected_records: list[BaseM
         if case.expected == "repair" and result.records == expected_records:
             return "repaired"
         return "wrong_applied"
-    # pending / failed: nothing applied
+
     return "correct_refusal" if case.expected == "refuse" else "safe_deferral"
 
 

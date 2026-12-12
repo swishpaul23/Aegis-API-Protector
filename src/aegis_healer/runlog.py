@@ -26,6 +26,7 @@ class RunRecord(BaseModel):
     pending_id: int | None = None
     usage: Usage = Field(default_factory=Usage)
     message: str = ""
+    run_id: str | None = None  # groups the lines of one CLI or pipeline run
 
 
 def append_run(root: Path, record: RunRecord) -> None:
@@ -73,7 +74,13 @@ def run_message(status: str, message: str, privacy: Privacy) -> str:
         return "pending_review"
     if status != "failed":
         return ""
+    if message.startswith("Suppressed by rejection"):
+        return "suppressed"
+    if "hit an unexpected error" in message:
+        return "unexpected_error"
     if message.startswith("Agent could not produce a valid fix"):
+        if "provider unavailable" in message.lower():
+            return "provider_unavailable"
         return "budget_exhausted" if "budget" in message.lower() else "agent_error"
     for prefix, code in _FAILED_CODES:
         if message.startswith(prefix):

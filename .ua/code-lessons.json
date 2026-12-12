@@ -1,0 +1,2239 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-12T05:11:25.041881Z",
+  "files": {
+    "README.md": {
+      "overview": "User guide for Aegis API Healer. It explains the problem (API schema drift), the library and CLI entry points, the detect-to-apply pipeline, and the security model. Tour step 1 uses it as the map of the whole project.",
+      "sections": [
+        {
+          "title": "Pitch and install",
+          "lineRange": [
+            1,
+            16
+          ],
+          "explanation": "States the goal: detect when an API changes shape and repair field mappings with rules first, a LangGraph agent only for hard cases, and a validation gate in front of everything. The Why section gives concrete drift examples such as renamed keys and dates becoming timestamps.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Library and CLI usage",
+          "lineRange": [
+            18,
+            47
+          ],
+          "explanation": "Shows `Healer.validate` returning a result with status `ok`, `healed`, `pending` or `failed`, then lists every `aegis` sub-command. The exit codes (0, 1, 2) are designed so `aegis check` works directly in CI.",
+          "tourOrder": 1
+        },
+        {
+          "title": "How it works",
+          "lineRange": [
+            49,
+            68
+          ],
+          "explanation": "Describes the pipeline detect, diff, rule matcher, agent, validate, apply or queue. Note the key policy: rule fixes need no approval, while agent fixes auto-apply only when every one meets `auto_apply_threshold`.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Where fixes live",
+          "lineRange": [
+            284,
+            299
+          ],
+          "explanation": "Documents the `.aegis/` folder layout of mappings, numbered history, pending fixes, quarantine and run log. Plain atomic JSON means mapping changes can be committed and reviewed in git.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Security model",
+          "lineRange": [
+            301,
+            320
+          ],
+          "explanation": "Lists the design's safety stance: fixes are data from a fixed transform allow-list, never executed code. API payloads are treated as untrusted in prompts, fetches are capped, and terminal output is escaped.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Configuration and limits",
+          "lineRange": [
+            322,
+            363
+          ],
+          "explanation": "Covers settings (threshold, API key, model, store folder), known v0.1 limitations such as drift inside lists, and development setup. Without an API key the tool runs rules-only.",
+          "tourOrder": 1
+        }
+      ]
+    },
+    "CHANGELOG.md": {
+      "overview": "Short release history for aegis-healer, three releases from 0.1.0 to 0.1.2. It matches the version in pyproject.toml and records the matcher tightening that tour step 5 describes.",
+      "sections": [
+        {
+          "title": "0.1.2 matcher fix",
+          "lineRange": [
+            3,
+            6
+          ],
+          "explanation": "Stops the rule matcher auto-applying a same-name move when the parent object changed. Those cases now go to the agent and the review threshold, which is the `_wrapped_or_unwrapped` logic in matcher.py.",
+          "tourOrder": 1
+        },
+        {
+          "title": "0.1.1 packaging",
+          "lineRange": [
+            8,
+            12
+          ],
+          "explanation": "Metadata and packaging cleanup: repository links, excluding demo output from the sdist, and README pointing at the published package.",
+          "tourOrder": 1
+        },
+        {
+          "title": "0.1.0 first release",
+          "lineRange": [
+            14,
+            18
+          ],
+          "explanation": "Lists the original feature set: rules then agent healing, confidence threshold with review, quarantine and replay, Pipeline, meaning drift, privacy masking, LLM budget, run log and notifications.",
+          "tourOrder": 1
+        }
+      ]
+    },
+    "pyproject.toml": {
+      "overview": "Packaging and tooling configuration using hatchling. It defines the runtime dependencies, the `aegis` console script that leads into the CLI, and ruff and pytest settings. It ties together the tour's stack: pydantic, httpx, typer and langgraph.",
+      "sections": [
+        {
+          "title": "Build system",
+          "lineRange": [
+            1,
+            3
+          ],
+          "explanation": "Uses hatchling as the build backend.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Project metadata",
+          "lineRange": [
+            5,
+            18
+          ],
+          "explanation": "Declares the package name, version 0.1.2, Python 3.11 or newer, MIT license and keywords.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Dependencies",
+          "lineRange": [
+            19,
+            29
+          ],
+          "explanation": "Pins each dependency to a major-version range. The langgraph and langchain floors are commented as moving past published serialization advisories, a deliberate security choice.",
+          "tourOrder": 1
+        },
+        {
+          "title": "URLs and extras",
+          "lineRange": [
+            31,
+            37
+          ],
+          "explanation": "Project links and a `dev` extra with pytest, ruff, build, twine and pyyaml.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Console script",
+          "lineRange": [
+            39,
+            40
+          ],
+          "explanation": "`aegis = aegis_healer.cli:app` makes the Typer app in cli/__init__.py the command entry point, which is where tour step 2 begins.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Build targets",
+          "lineRange": [
+            42,
+            46
+          ],
+          "explanation": "The wheel packages `src/aegis_healer`; the sdist excludes legacy code, `.aegis` stores, `.env`, demo output and evals so secrets and artifacts do not ship.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Pytest and ruff",
+          "lineRange": [
+            48,
+            63
+          ],
+          "explanation": "Ruff lints with the security `S` rules enabled (asserts allowed globally, all S rules relaxed for tests and evals). Pytest looks in `tests`.",
+          "tourOrder": 1
+        }
+      ]
+    },
+    "src/aegis_healer/cli/__init__.py": {
+      "overview": "Root of the command-line interface. It builds the Typer app, registers eight sub-commands and runs small start-up setup. It is a thin dispatcher over the library, matching tour step 2.",
+      "sections": [
+        {
+          "title": "Command imports",
+          "lineRange": [
+            1,
+            15
+          ],
+          "explanation": "Each command lives in its own module and is imported here, keeping the entry point free of logic.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Typer app",
+          "lineRange": [
+            17,
+            23
+          ],
+          "explanation": "Creates the `aegis` app. `pretty_exceptions_show_locals=False` is a security choice: a crash will not print local variables that might hold headers or API keys.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Command registration",
+          "lineRange": [
+            24,
+            31
+          ],
+          "explanation": "`app.command()(fn)` registers plain typed functions as check, review, history, rollback, init, runs, replay and profile. Typer derives options from the type hints.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Startup callback",
+          "lineRange": [
+            34,
+            44
+          ],
+          "explanation": "Loads `.env` only in the CLI (the library never reads it). It also reconfigures stdout and stderr with `errors=replace` so legacy Windows consoles do not crash on check-mark characters.",
+          "tourOrder": 2
+        }
+      ]
+    },
+    "src/aegis_healer/cli/common.py": {
+      "overview": "Shared helpers for the CLI: loading the user's model, a hardened JSON fetch, and safe rendering of untrusted text. It is where the README's fetching and terminal-output security claims are implemented.",
+      "sections": [
+        {
+          "title": "Imports and limits",
+          "lineRange": [
+            1,
+            28
+          ],
+          "explanation": "Defines the fetch limits (10 MB, 5 redirects, 30 s total) and a regex of control characters, plus a shared Rich console.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Safe rendering helpers",
+          "lineRange": [
+            31,
+            56
+          ],
+          "explanation": "`safe` strips control characters and escapes Rich markup so API or LLM text cannot fake rows or hide content. `redact_url` hides query strings and userinfo, and `fetch_error_text` avoids echoing httpx messages that embed the full URL.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Model and header parsing",
+          "lineRange": [
+            59,
+            82
+          ],
+          "explanation": "`load_model` imports `module:Class` from the current directory and verifies it is a Pydantic model, wrapping any import failure in a friendly error. `parse_headers` validates `Name: value` strings.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Hardened fetch_json",
+          "lineRange": [
+            85,
+            129
+          ],
+          "explanation": "Allows only http(s) and follows redirects by hand so user headers go only to the original origin. It refuses https to http downgrades, streams the body with a size cap and a monotonic deadline, and only then parses JSON.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Store and mapping description",
+          "lineRange": [
+            132,
+            146
+          ],
+          "explanation": "`get_store` builds a FileStore from `--db`, `AEGIS_DIR` or `.aegis`. `describe` renders a mapping's transform and scale as short text.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Rich tables",
+          "lineRange": [
+            149,
+            175
+          ],
+          "explanation": "Builds the mapping and meaning-finding tables, passing every cell through `safe`. Confidence is colored green at 0.9 or above; findings show no record values.",
+          "tourOrder": 2
+        }
+      ]
+    },
+    "src/aegis_healer/cli/check_cmd.py": {
+      "overview": "Implements `aegis check`, the main user command: fetch an API response, run the Healer against the user's model, and print the outcome with an exit code usable in CI. It is the first place the library pipeline is called, as described in tour step 2.",
+      "sections": [
+        {
+          "title": "Imports and exit codes",
+          "lineRange": [
+            1,
+            28
+          ],
+          "explanation": "`EXIT` maps result status to process codes: ok and healed are 0, pending 1, failed 2.",
+          "tourOrder": 2
+        },
+        {
+          "title": "build_healer",
+          "lineRange": [
+            31,
+            52
+          ],
+          "explanation": "The single place the CLI constructs a Healer, which makes it easy for tests to monkeypatch. Privacy modes come from the `Privacy` literal via `get_args`.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Env webhook notifier",
+          "lineRange": [
+            55,
+            63
+          ],
+          "explanation": "Reads `AEGIS_WEBHOOK_URL` and builds a notifier. A bad URL is reported without printing the URL, since it may contain secrets.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Command options",
+          "lineRange": [
+            66,
+            92
+          ],
+          "explanation": "Typer options declared with `Annotated`, with range checks on threshold (0 to 1) and `max_llm_calls` (0 means rules only).",
+          "tourOrder": 2
+        },
+        {
+          "title": "Validate input and fetch",
+          "lineRange": [
+            94,
+            108
+          ],
+          "explanation": "Rejects unknown privacy modes, loads the model, and prints header names with masked values. Fetch errors are printed through redaction and exit 2 rather than showing a traceback.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Run the healer",
+          "lineRange": [
+            110,
+            125
+          ],
+          "explanation": "Builds the healer, notes when no API key disables the agent, then calls `healer.validate`. Malformed record input becomes a clean exit 2.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Report results",
+          "lineRange": [
+            127,
+            164
+          ],
+          "explanation": "Prints schema fixes and meaning findings, then branches on status (ok, healed, pending, failed). Some care avoids repeating unmappable reasons and avoids showing a meaning fix as if it were a schema proposal.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Usage and exit",
+          "lineRange": [
+            165,
+            171
+          ],
+          "explanation": "Prints LLM call count, tokens and estimated cost when the agent ran, then exits with the status code.",
+          "tourOrder": 2
+        }
+      ]
+    },
+    "src/aegis_healer/types.py": {
+      "overview": "The shared vocabulary of the package: Pydantic models for mappings, patches, drift reports and meaning findings. A fix is always one of these data objects, never code, which underpins the security model. Most other modules import from here.",
+      "sections": [
+        {
+          "title": "Transform vocabulary",
+          "lineRange": [
+            1,
+            34
+          ],
+          "explanation": "`Transform` is a closed Literal of allowed transforms, so unknown names fail validation. `SIMPLE_TRANSFORMS` lists the parameterless ones in the order the matcher tries them.",
+          "tourOrder": 3
+        },
+        {
+          "title": "FieldMapping",
+          "lineRange": [
+            37,
+            67
+          ],
+          "explanation": "One move or conversion from source to target. `extra=forbid` rejects unknown keys, and a model validator enforces shape: concat needs two or more sources, others a single string, value_map needs a map, and scale must be finite and non-zero. This catches invalid LLM proposals at construction time.",
+          "tourOrder": 3
+        },
+        {
+          "title": "Patch containers",
+          "lineRange": [
+            70,
+            80
+          ],
+          "explanation": "`Unmappable` records a field that cannot be honestly filled; `MappingPatch` bundles mappings with unmappable entries.",
+          "tourOrder": 3
+        },
+        {
+          "title": "Drift report",
+          "lineRange": [
+            82,
+            95
+          ],
+          "explanation": "`TypeMismatch` and `DriftReport` hold missing, unexpected and retyped paths. `is_clean` ignores unexpected fields, since extra keys alone are not a failure.",
+          "tourOrder": 3
+        },
+        {
+          "title": "Check and match results",
+          "lineRange": [
+            98,
+            105
+          ],
+          "explanation": "`PatchCheck` is the validation outcome; `MatchResult` splits matcher output into resolved mappings and unresolved targets.",
+          "tourOrder": 3
+        },
+        {
+          "title": "MeaningFinding",
+          "lineRange": [
+            108,
+            117
+          ],
+          "explanation": "Describes a batch whose value distribution no longer fits the learned baseline (scale, timezone or category), with an optional suggested scale.",
+          "tourOrder": 3
+        }
+      ]
+    },
+    "src/aegis_healer/paths.py": {
+      "overview": "Dotted-path helpers for nested dicts and Pydantic models. Detect, matcher, mapping and validation all use them to talk about fields as strings such as `contact.email`.",
+      "sections": [
+        {
+          "title": "flatten",
+          "lineRange": [
+            13,
+            23
+          ],
+          "explanation": "Turns a nested dict into dotted path to leaf. Lists are leaves, and empty dicts are dropped.",
+          "tourOrder": 3
+        },
+        {
+          "title": "Get, has, set",
+          "lineRange": [
+            26,
+            52
+          ],
+          "explanation": "`get_path` raises KeyError for a missing path; `has_path` wraps it. `set_path` creates intermediate dicts, replacing non-dict children.",
+          "tourOrder": 3
+        },
+        {
+          "title": "pop_path",
+          "lineRange": [
+            55,
+            75
+          ],
+          "explanation": "Removes and returns a value, optionally pruning parents left empty. The prune flag lets mapping.py keep required but empty parent objects.",
+          "tourOrder": 3
+        },
+        {
+          "title": "Model introspection",
+          "lineRange": [
+            78,
+            105
+          ],
+          "explanation": "`_nested_model` unwraps `X | None`; `model_paths` walks model fields into dotted path to type name, using input aliases so paths match the API's keys.",
+          "tourOrder": 3
+        },
+        {
+          "title": "Name utilities",
+          "lineRange": [
+            108,
+            118
+          ],
+          "explanation": "`model_key` gives a stable module-qualified model name for storage. `norm` ignores case, underscores and dashes, and `leaf` returns the last path segment.",
+          "tourOrder": 3
+        }
+      ]
+    },
+    "src/aegis_healer/detect.py": {
+      "overview": "First pipeline stage: validate one record against a Pydantic model and describe what drifted. Its DriftReport feeds the matcher and the agent. It corresponds to tour step 4.",
+      "sections": [
+        {
+          "title": "Helpers",
+          "lineRange": [
+            13,
+            20
+          ],
+          "explanation": "`_loc` joins a pydantic error location into a dotted path. `_unexpected` lists present paths the model does not know, skipping parent paths of known nested fields.",
+          "tourOrder": 4
+        },
+        {
+          "title": "soft_missing",
+          "lineRange": [
+            23,
+            33
+          ],
+          "explanation": "Catches optional or defaulted fields that validate only because a default fills in while a same-named key appeared. Only exact normalized matches count, so it never guesses, and it prevents silently losing a renamed optional field.",
+          "tourOrder": 4
+        },
+        {
+          "title": "detect_drift",
+          "lineRange": [
+            36,
+            71
+          ],
+          "explanation": "Runs model validation and turns errors into a report. Extra-forbidden errors are skipped; missing errors expand to leaf paths; a nested object replaced by a scalar counts as all its leaves missing; other errors become type mismatches with the received type name.",
+          "tourOrder": 4
+        }
+      ]
+    },
+    "src/aegis_healer/matcher.py": {
+      "overview": "The rules-first matcher. It fixes drift only when there is exactly one sensible answer and refuses to guess, leaving ambiguous fields to the agent. This is the core deterministic path in tour step 5.",
+      "sections": [
+        {
+          "title": "target_ok",
+          "lineRange": [
+            14,
+            23
+          ],
+          "explanation": "Re-validates a record and says whether any error touches the target or its parent or child path, so unrelated errors do not block a fix.",
+          "tourOrder": 5
+        },
+        {
+          "title": "_working_transform",
+          "lineRange": [
+            26,
+            41
+          ],
+          "explanation": "Tries each simple transform in order and returns the first that makes the target valid on every sample containing the source. Conversion errors skip to the next transform.",
+          "tourOrder": 5
+        },
+        {
+          "title": "Wrapped or unwrapped",
+          "lineRange": [
+            44,
+            53
+          ],
+          "explanation": "True only when one path is the other with parents added or removed. Swapping the parent object is excluded because the same leaf under a different object is often a different field, the 0.1.2 changelog fix.",
+          "tourOrder": 5
+        },
+        {
+          "title": "Candidate rules",
+          "lineRange": [
+            56,
+            61
+          ],
+          "explanation": "Rule A is a same name in a different style (confidence 1.0); rule B is a move up or down a level (0.95).",
+          "tourOrder": 5
+        },
+        {
+          "title": "match",
+          "lineRange": [
+            64,
+            96
+          ],
+          "explanation": "Handles type mismatches via safe conversions. For missing targets it computes all candidates first, counts claims per source, and treats a source wanted by two targets as ambiguous for both. Anything not uniquely resolved goes to `unresolved`.",
+          "tourOrder": 5
+        }
+      ]
+    },
+    "src/aegis_healer/mapping.py": {
+      "overview": "Applies FieldMapping patches to records using a fixed table of named transforms, with no eval or code execution. It is used by the matcher to test candidates and by the validation gate and healer to apply fixes.",
+      "sections": [
+        {
+          "title": "Conversion functions",
+          "lineRange": [
+            19,
+            69
+          ],
+          "explanation": "Strict converters that raise ValueError rather than coerce loosely: bools are not ints, floats must be whole to become ints, strings must be numeric, and `epoch_to_iso` rejects values past year 3000 so millisecond timestamps fail.",
+          "tourOrder": 5
+        },
+        {
+          "title": "Transform table",
+          "lineRange": [
+            72,
+            88
+          ],
+          "explanation": "`TRANSFORMS` is the allow-list dict; `apply_transform` raises on unknown names.",
+          "tourOrder": 5
+        },
+        {
+          "title": "Scaling",
+          "lineRange": [
+            91,
+            106
+          ],
+          "explanation": "Multiplies using Decimal on the shortest repr, avoiding float noise like 34.800000000000004, rejects non-finite results, and returns an int when exact. This supports meaning-drift scale fixes.",
+          "tourOrder": 5
+        },
+        {
+          "title": "Value computation",
+          "lineRange": [
+            109,
+            130
+          ],
+          "explanation": "`map_value` applies the transform then optional scale. `_map_value` handles concat (strings only) and value_map (exact key lookup, with bools lowercased).",
+          "tourOrder": 5
+        },
+        {
+          "title": "apply_mappings",
+          "lineRange": [
+            133,
+            149
+          ],
+          "explanation": "Deep-copies the record, computes all values from the original, removes all sources, then writes all targets, so order does not matter. Parents are not pruned, preserving required objects. Mappings with missing sources are skipped.",
+          "tourOrder": 5
+        }
+      ]
+    },
+    "src/aegis_healer/validate.py": {
+      "overview": "The safety gate of the whole project. `validate_patch` takes any proposed set of mappings, from rules or from the LLM, and only passes it if the structure is sane and every sample record validates against the Pydantic model after the patch is applied. It is the reason an agent proposal cannot silently corrupt data, and it is called by the Healer and by the agent loop (tour step 6).",
+      "sections": [
+        {
+          "title": "Imports and path coverage",
+          "lineRange": [
+            1,
+            17
+          ],
+          "explanation": "Pulls in the mapping applier, path helpers and the privacy helpers. `_covered` decides whether a validation error location sits on, above, or below a declared-unmappable target, so those expected errors can be ignored.",
+          "tourOrder": 6
+        },
+        {
+          "title": "Redaction helpers",
+          "lineRange": [
+            20,
+            34
+          ],
+          "explanation": "When `redact` is on, error text must not leak payload values to the LLM. `_FREE_TEXT_ERRORS` lists Pydantic error types whose message may quote user input, and `_masked_loc` replaces data-like dict keys (emails, ids) in error locations with a placeholder.",
+          "tourOrder": 6
+        },
+        {
+          "title": "validate_patch signature",
+          "lineRange": [
+            37,
+            52
+          ],
+          "explanation": "Accepts a `MappingPatch` or a plain list of mappings plus the sample records and target model. The docstring explains `ignore_targets`, `redact` and `require_sources`; callers pass only new mappings as required sources because stale saved mappings are skipped harmlessly.",
+          "tourOrder": 6
+        },
+        {
+          "title": "Structural checks",
+          "lineRange": [
+            53,
+            70
+          ],
+          "explanation": "Verifies that each source path exists in at least one sample, each target is a real model field, and no target is mapped twice. Any structural error returns early, so the expensive per-sample validation only runs on a well-formed patch.",
+          "tourOrder": 6
+        },
+        {
+          "title": "Per-sample validation",
+          "lineRange": [
+            72,
+            90
+          ],
+          "explanation": "Applies the mappings to each sample and runs `model_validate`. Non-Pydantic errors are withheld under redaction because their text may embed raw values. Pydantic errors are filtered by `ignore_targets` and, when redacting, reduced to the error type or a generic message with masked locations.",
+          "tourOrder": 6
+        }
+      ]
+    },
+    "src/aegis_healer/agent/__init__.py": {
+      "overview": "Defines the repair agent's interface rather than its implementation: the request shape, error types, usage and cost accounting, and the `Proposer` protocol. Because the Healer depends only on this protocol, tests can substitute fake proposers for the real LangGraph one (tour step 7).",
+      "sections": [
+        {
+          "title": "ProposalRequest",
+          "lineRange": [
+            1,
+            20
+          ],
+          "explanation": "A Pydantic model carrying everything the agent may see: model schema, unresolved target paths, candidate source paths with observed types, already-mapped fields and sample records.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Agent errors",
+          "lineRange": [
+            22,
+            32
+          ],
+          "explanation": "`AgentError` collects validation error strings and shows the first five in its message. `BudgetExceeded` is a subclass, so callers can catch both with one except clause or tell them apart.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Usage and cost",
+          "lineRange": [
+            34,
+            53
+          ],
+          "explanation": "`Usage` counts LLM calls and tokens, and `est_cost_usd` converts them using per-million-token price constants. `add` lets the Healer aggregate usage across several agent invocations.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Proposer protocol",
+          "lineRange": [
+            56,
+            70
+          ],
+          "explanation": "A structural `Protocol`: any object with `last_usage` and `propose(request, check, budget)` qualifies. The `check` callback is the validation gate, so the proposer can retry against it, and `budget` caps LLM calls.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Exports",
+          "lineRange": [
+            73,
+            81
+          ],
+          "explanation": "Public names re-exported through `__all__`.",
+          "tourOrder": 7
+        }
+      ]
+    },
+    "src/aegis_healer/agent/graph.py": {
+      "overview": "The real `Proposer`: a LangGraph state machine that asks a structured-output Claude model for a `MappingPatch`, checks it, and retries with the error messages up to a limit. It also enforces scope rules so the model can only touch fields it was asked about (tour step 7).",
+      "sections": [
+        {
+          "title": "Imports, model and state",
+          "lineRange": [
+            1,
+            27
+          ],
+          "explanation": "Imports LangGraph and LangChain message types. `StructuredLLM` is a minimal protocol so tests can inject a fake. `_State` is the TypedDict passed between graph nodes: attempt count, current patch, errors and an ok flag.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Scope enforcement",
+          "lineRange": [
+            30,
+            44
+          ],
+          "explanation": "`scope_errors` rejects anything outside the request: unmappable or mapped targets that were not unresolved, sources that were not candidates, and any `scale`, which agents are not allowed to set. The Healer calls it again as defense in depth.",
+          "tourOrder": 7
+        },
+        {
+          "title": "AgentProposer setup",
+          "lineRange": [
+            47,
+            68
+          ],
+          "explanation": "With no injected LLM it requires `ANTHROPIC_API_KEY`, imports `ChatAnthropic` lazily, and wraps it with `with_structured_output(MappingPatch, include_raw=True)` so token usage can be read. The comment notes temperature is omitted because newer models reject it.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Propose node",
+          "lineRange": [
+            70,
+            107
+          ],
+          "explanation": "Builds the system and human messages, enforces the call budget before each call, and records token usage from the raw message. Parsing or API errors become a retryable error string rather than a crash. Surviving mappings are stamped `origin='agent'`.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Check, route and graph wiring",
+          "lineRange": [
+            109,
+            132
+          ],
+          "explanation": "`check_node` runs scope checks first and then the caller's validation `check`. `route` ends on success or when attempts run out, otherwise loops back to `propose`. After the graph runs, a patch that failed its checks is never returned; an `AgentError` is raised instead.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Error shortening",
+          "lineRange": [
+            135,
+            137
+          ],
+          "explanation": "Truncates exception text to 300 characters so retry prompts stay small.",
+          "tourOrder": 7
+        }
+      ]
+    },
+    "src/aegis_healer/agent/prompts.py": {
+      "overview": "Builds the text sent to the model. Its guiding idea is that payload data is evidence, never instructions: everything from the third-party API is fenced, truncated and escaped to blunt prompt injection (tour step 7).",
+      "sections": [
+        {
+          "title": "Limits",
+          "lineRange": [
+            1,
+            14
+          ],
+          "explanation": "Constants cap the number of samples, value and key lengths, candidate count and error length, bounding both prompt size and the attack surface.",
+          "tourOrder": 7
+        },
+        {
+          "title": "System prompt",
+          "lineRange": [
+            16,
+            34
+          ],
+          "explanation": "States the task, the allowed transforms, and when to list a field as `unmappable` instead of inventing a mapping. The final rule tells the model to treat anything inside the untrusted tags and quoted paths as data it must not obey.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Sanitizers",
+          "lineRange": [
+            37,
+            55
+          ],
+          "explanation": "`_fence_safe` escapes angle brackets so payload text cannot open or close a prompt tag. `_key` renders a key as a capped JSON string literal, and `_truncate` recursively shortens values, lists and dict sizes.",
+          "tourOrder": 7
+        },
+        {
+          "title": "render_request",
+          "lineRange": [
+            58,
+            88
+          ],
+          "explanation": "Assembles the model schema, unresolved targets, JSON-quoted candidate sources and fenced samples. On retries it appends the previous validation errors, also fenced as untrusted because they may quote payload data.",
+          "tourOrder": 7
+        }
+      ]
+    },
+    "src/aegis_healer/agent/privacy.py": {
+      "overview": "Controls what payload data the LLM may see. Three modes exist: `full`, `masked` (structure kept, values replaced with placeholders) and `schema` (types only). The helpers here are also reused by validation and the Healer to hide data-like keys such as emails or ids (tour step 7).",
+      "sections": [
+        {
+          "title": "Mode and string masking",
+          "lineRange": [
+            1,
+            33
+          ],
+          "explanation": "Defines the `Privacy` literal and a few detection helpers. `_mask_str` reveals only datetimes, emails (as placeholders) and short lowercase or uppercase tokens that look like enum values; everything else becomes a length-only placeholder.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Data-like keys and segments",
+          "lineRange": [
+            36,
+            65
+          ],
+          "explanation": "Distinguishes field names from data used as keys. Dict keys with three or more digits or non-identifier shapes count as data. Path segments use a narrower rule so names like `street_line1` stay visible.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Path masking",
+          "lineRange": [
+            68,
+            82
+          ],
+          "explanation": "`mask_path` replaces everything from the first data-like segment onward with `<key>`, since a data key (an email, say) can itself contain dots. `has_data_like_segment` lets callers drop such candidates entirely.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Value masking and samples",
+          "lineRange": [
+            85,
+            120
+          ],
+          "explanation": "`mask_value` keeps structure, bools, None and plausible epoch numbers, and replaces other leaves with type placeholders. `_schema_value` goes further and keeps only type names. `prepare_samples` picks the strategy by mode, deep-copying in `full` mode.",
+          "tourOrder": 7
+        }
+      ]
+    },
+    "src/aegis_healer/healer.py": {
+      "overview": "The central orchestrator and the most connected module in the package. `Healer.validate` splits records into valid and failing, groups drift shapes, runs the deterministic matcher, falls back to the agent, validates the result, and then applies, queues or fails. It also layers on meaning-drift checks, quarantine, run logging and notifications (tour step 8, with meaning drift in step 9).",
+      "sections": [
+        {
+          "title": "Imports and constants",
+          "lineRange": [
+            1,
+            37
+          ],
+          "explanation": "Shows the fan-out: detection, matcher, agent, meaning, store, quarantine, runlog and notify all meet here. `Status` is the four-way outcome and `MAX_SCAN` caps how many failing records are inspected for distinct shapes.",
+          "tourOrder": 8
+        },
+        {
+          "title": "DriftError and HealResult",
+          "lineRange": [
+            40,
+            72
+          ],
+          "explanation": "`HealResult` carries status, healed records, applied and proposed patches, pending and quarantine ids, usage, and separate meaning-drift fields. `raise_for_status` turns any non-ok, non-healed status into a `DriftError` for callers who prefer exceptions.",
+          "tourOrder": 8
+        },
+        {
+          "title": "Pure helpers",
+          "lineRange": [
+            75,
+            144
+          ],
+          "explanation": "`_rebase` points new mappings at raw payload paths when they read a field already renamed. The signature helpers support de-duplicating pending fixes. `_compose_scale` combines scales, and `mask_report` strips data-like keys from reports because `.aegis/` is meant to be committed.",
+          "tourOrder": 8
+        },
+        {
+          "title": "Healer constructor",
+          "lineRange": [
+            147,
+            193
+          ],
+          "explanation": "Validates thresholds and the LLM budget, and with `proposer='auto'` tries to create an `AgentProposer`, falling back to no agent if the API key is missing. It loads the meaning config from the store root and warns when quarantine cannot work.",
+          "tourOrder": 8
+        },
+        {
+          "title": "Extraction, split and proposer call",
+          "lineRange": [
+            196,
+            322
+          ],
+          "explanation": "`_extract` finds records via `records_path`. `_split` separates valid and failing records and treats a silently lost optional field as failing. `_pending_for` and `_reusable_pending` avoid duplicate pending fixes and repeat agent calls. `_propose` supports older proposers lacking a `budget` argument.",
+          "tourOrder": 8
+        },
+        {
+          "title": "validate and notify",
+          "lineRange": [
+            324,
+            387
+          ],
+          "explanation": "The public entry point runs the schema pipeline, then the meaning check, then masks the report, quarantines, logs and notifies. `_notify` sends a value-free notice and swallows notifier exceptions so they cannot change the heal result.",
+          "tourOrder": 8
+        },
+        {
+          "title": "Meaning drift integration",
+          "lineRange": [
+            389,
+            539
+          ],
+          "explanation": "Rebuilds validated records, runs meaning detection against the learned profile, applies the per-field policy, and splits records into kept and blocked. Suggested scales become deterministic fixes. The baseline learns only from fully healthy runs, and newer fixes supersede stale ones.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Quarantine and run log",
+          "lineRange": [
+            541,
+            601
+          ],
+          "explanation": "Schema-failing and meaning-blocked records go into separate quarantine batches. Failures to quarantine or log are caught and logged so persistence problems never break validation, and reasons never contain payload values.",
+          "tourOrder": 8
+        },
+        {
+          "title": "The core _run loop",
+          "lineRange": [
+            603,
+            797
+          ],
+          "explanation": "Groups failing records by drift signature and handles each group: rules first, then reuse an open pending fix, then the agent with a shrinking call budget. Proposals pass scope and validation checks. The patch is auto-applied only if the agent's confidence meets the threshold and no records still fail; otherwise it becomes a pending fix.",
+          "tourOrder": 8
+        }
+      ]
+    },
+    "src/aegis_healer/__init__.py": {
+      "overview": "The package's public surface. It re-exports the main classes users need, so library users can write `from aegis_healer import Healer` without knowing the internal layout (tour step 8).",
+      "sections": [
+        {
+          "title": "Public exports",
+          "lineRange": [
+            1,
+            18
+          ],
+          "explanation": "Re-exports `Healer`, `HealResult`, `DriftError`, `Pipeline`, `PipelineRun` and the core types, lists them in `__all__`, and defines `__version__`.",
+          "tourOrder": 8
+        }
+      ]
+    },
+    "src/aegis_healer/meaning/profile.py": {
+      "overview": "Learns and stores per-field baseline profiles used to detect meaning drift. A profile keeps only aggregate counts (magnitude buckets, decimals, timezone classes, categories), never raw values, so it is safe to commit. It is the learning half of the meaning package (tour step 9).",
+      "sections": [
+        {
+          "title": "Models and constants",
+          "lineRange": [
+            1,
+            42
+          ],
+          "explanation": "`FieldProfile` holds counters for numbers (log-scale buckets), zeros, decimals, timezone classes and categories. `ModelProfile` groups them per model path. Constants set bucket density, the category cap and the decay threshold.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Classifying values",
+          "lineRange": [
+            44,
+            97
+          ],
+          "explanation": "`classify` sorts a value into skip, number, datetime, category or text; date-only strings are skipped as unusable. `tz_class` labels a timestamp as naive, utc or offset. `_decimals` caps decimal places at four.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Observing records",
+          "lineRange": [
+            99,
+            148
+          ],
+          "explanation": "Numbers are bucketed by `round(log10(abs(v)) * 4)`, so a change of units shows as a shifted bucket. Too many distinct categories flips a field to free text. `observe` walks every model path and halves counts past `DECAY_AT` so old data fades.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Median and persistence",
+          "lineRange": [
+            150,
+            187
+          ],
+          "explanation": "`median_bucket` finds the median magnitude bucket. Profiles are stored as JSON under `profiles/`, a corrupt file falls back to an empty baseline with a warning, saves are atomic, and `reset_fields` drops fields so they relearn.",
+          "tourOrder": 9
+        }
+      ]
+    },
+    "src/aegis_healer/meaning/detect.py": {
+      "overview": "Read-only rules that compare a batch of mapped records against the learned baseline and report `MeaningFinding`s for scale, timezone and category shifts. Thresholds keep it conservative so it does not cry wolf (tour step 9).",
+      "sections": [
+        {
+          "title": "Thresholds",
+          "lineRange": [
+            1,
+            33
+          ],
+          "explanation": "Minimum baseline and batch sizes, the scale trigger and snap tolerance, and the share thresholds for timezone and category changes. They are the tuning knobs of the detector.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Scale drift",
+          "lineRange": [
+            35,
+            65
+          ],
+          "explanation": "Buckets the batch like the baseline, compares median buckets, and fires when the shift exceeds 1.75 decades. If it snaps near a 100x or 1000x step, it suggests the inverse scale (for example dollars to cents becomes 0.01). Otherwise it reports without a suggestion.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Timezone drift",
+          "lineRange": [
+            68,
+            88
+          ],
+          "explanation": "Finds the baseline's dominant timezone class and fires only when it covered at least 95 percent of the baseline and another class makes up at least 80 percent of the batch.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Category drift",
+          "lineRange": [
+            91,
+            111
+          ],
+          "explanation": "Fires when the baseline was a stable category set and at least half the batch values are new tokens or free text. Up to ten new categories are listed.",
+          "tourOrder": 9
+        },
+        {
+          "title": "detect entry point",
+          "lineRange": [
+            114,
+            143
+          ],
+          "explanation": "Loops over model paths with enough baseline, gathers numbers, timestamps and strings, runs the three detectors, and returns findings sorted by path and kind for stable output.",
+          "tourOrder": 9
+        }
+      ]
+    },
+    "src/aegis_healer/meaning/config.py": {
+      "overview": "Loads the per-field meaning-drift policy from `.aegis/config.toml`. Each field is `block`, `flag` or `off`, with a default of `block` (tour step 9).",
+      "sections": [
+        {
+          "title": "MeaningConfig and policy lookup",
+          "lineRange": [
+            1,
+            20
+          ],
+          "explanation": "`policy_for` resolves in order: an exact `model.path` key, then the bare path, then the default.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Loading the config",
+          "lineRange": [
+            23,
+            47
+          ],
+          "explanation": "A missing file or table gives defaults. Invalid TOML or an invalid policy raises a `ValueError` that names only the offending key, never its value, so config content cannot leak through error messages.",
+          "tourOrder": 9
+        }
+      ]
+    },
+    "src/aegis_healer/meaning/resolve.py": {
+      "overview": "Resolves a meaning-drift fix by accepting the new data as normal: it resets the baseline for the affected fields and marks the pending fix as kept (tour step 9).",
+      "sections": [
+        {
+          "title": "keep_data",
+          "lineRange": [
+            1,
+            25
+          ],
+          "explanation": "Checks that the store has a folder and the fix is an open meaning fix, resets the profiles for the finding paths, then calls `keep_pending`. Saving the profile happens first, so a failure leaves the fix open for a retry.",
+          "tourOrder": 9
+        }
+      ]
+    },
+    "src/aegis_healer/store/__init__.py": {
+      "overview": "Defines the storage contract for Aegis: the data models for versioned mappings and pending fixes, the MappingStore protocol, and small helpers. It decouples the Healer from any concrete backend; FileStore in store/files.py is the default implementation. Tour step 10 introduces it as the foundation of persistence and review.",
+      "sections": [
+        {
+          "title": "Imports and version model",
+          "lineRange": [
+            1,
+            19
+          ],
+          "explanation": "Pulls in the shared types (FieldMapping, MappingPatch, DriftReport, MeaningFinding) and defines MappingVersion, one immutable snapshot of a model's mappings with a reason and timestamp.",
+          "tourOrder": 10
+        },
+        {
+          "title": "PendingPatch model",
+          "lineRange": [
+            22,
+            33
+          ],
+          "explanation": "A fix waiting for human review. It records the patch, the drift report, up to a few sample records, and the base_version it was proposed against. The status literal covers the full lifecycle, and kind separates schema fixes from meaning fixes; superseded_by links a replaced meaning fix to its successor.",
+          "tourOrder": 10
+        },
+        {
+          "title": "Status helpers and errors",
+          "lineRange": [
+            36,
+            44
+          ],
+          "explanation": "not_open builds a value-free message explaining why a fix cannot be resolved (it never includes payload data). StalePatchError signals that the active mappings moved after the fix was proposed.",
+          "tourOrder": 10
+        },
+        {
+          "title": "MappingStore protocol",
+          "lineRange": [
+            47,
+            66
+          ],
+          "explanation": "A structural Protocol listing everything the Healer needs: read and save active mappings, history, rollback, and the pending-fix queue. The optional root attribute tells other components where the run log and quarantine may live; None means they are skipped.",
+          "tourOrder": 10
+        },
+        {
+          "title": "merge and default_store",
+          "lineRange": [
+            69,
+            89
+          ],
+          "explanation": "merge lets new mappings replace active ones that share a target, so approved fixes override rather than duplicate. default_store imports FileStore lazily (avoiding a circular import) and honors the AEGIS_DIR environment variable, defaulting to .aegis. __all__ defines the public surface.",
+          "tourOrder": 10
+        }
+      ]
+    },
+    "src/aegis_healer/store/files.py": {
+      "overview": "The git-friendly JSON implementation of MappingStore. It lays out current mappings, numbered history files and pending fixes under .aegis/, and takes care that writes are atomic and never overwrite existing versions. It implements the persistence side of tour step 10.",
+      "sections": [
+        {
+          "title": "Layout and imports",
+          "lineRange": [
+            1,
+            30
+          ],
+          "explanation": "The docstring documents the on-disk layout: mappings/ for the current version, history/ for every immutable version and pending/ for fixes awaiting review. The imports show the store builds on the models and helpers from store/__init__.py.",
+          "tourOrder": 10
+        },
+        {
+          "title": "Safe file names",
+          "lineRange": [
+            32,
+            47
+          ],
+          "explanation": "Model keys become file names by sanitizing to a readable prefix plus an 8-character SHA-256 hash of the exact key. The hash prevents collisions that sanitizing alone would cause, such as case-insensitive filesystems or keys differing only in punctuation. An empty readable part raises an error.",
+          "tourOrder": 10
+        },
+        {
+          "title": "Atomic write and create",
+          "lineRange": [
+            49,
+            81
+          ],
+          "explanation": "_write writes to a temp file in the same folder, then os.replace swaps it in, so readers never see partial JSON. _create uses os.link, which fails if the target exists, giving a race-safe create-only write that returns False instead of overwriting. Both use sorted keys and indentation for clean git diffs.",
+          "tourOrder": 10
+        },
+        {
+          "title": "Path helpers",
+          "lineRange": [
+            83,
+            100
+          ],
+          "explanation": "Small helpers: list the numeric file stems in a folder, read JSON, and build the paths for current, history and pending files. Pending ids are zero-padded to four digits.",
+          "tourOrder": 10
+        },
+        {
+          "title": "Active mappings and versions",
+          "lineRange": [
+            102,
+            137
+          ],
+          "explanation": "_load_current checks that the file's model field matches the requested key, guarding against a hash-named file belonging to another model. save_active picks the next version from both the current file and history so a lost current file cannot reuse a number, then loops on _create to survive concurrent writers before updating the current file.",
+          "tourOrder": 10
+        },
+        {
+          "title": "History and rollback",
+          "lineRange": [
+            139,
+            153
+          ],
+          "explanation": "history loads every numbered version in order. rollback does not rewrite the past; it re-saves an old version's mappings as a new version with a reason, keeping the history append-only.",
+          "tourOrder": 10
+        },
+        {
+          "title": "Pending fixes",
+          "lineRange": [
+            156,
+            201
+          ],
+          "explanation": "add_pending allocates the next id with the same create-or-retry loop, stores at most three samples, and records the base version. list_pending returns only items still in pending status, optionally filtered by model.",
+          "tourOrder": 10
+        },
+        {
+          "title": "Resolve, supersede, keep",
+          "lineRange": [
+            203,
+            238
+          ],
+          "explanation": "resolve_pending refuses non-open fixes and meaning fixes with no suggested change, and raises StalePatchError if the base version no longer matches the active one. On approval it merges and saves a new version. supersede_pending and keep_pending only change the status of meaning fixes and touch no mappings.",
+          "tourOrder": 10
+        }
+      ]
+    },
+    "src/aegis_healer/quarantine.py": {
+      "overview": "Holds records that cannot be loaded yet because they await a human decision, and releases them on replay. Batches are stored as JSON files under .aegis/quarantine/, which is auto-gitignored because it contains payload data. The file is a core part of the persistence and review step and is used by the Pipeline.",
+      "sections": [
+        {
+          "title": "Models",
+          "lineRange": [
+            22,
+            53
+          ],
+          "explanation": "QuarantineBatch stores records plus the model, reason, linked pending fix and kind (schema or meaning). Older files without a kind load as schema. ReplayResult accumulates what was released, still blocked, dead, cleared or reduced; remaining is excluded from dumps because it holds payload.",
+          "tourOrder": 10
+        },
+        {
+          "title": "Atomic write and helpers",
+          "lineRange": [
+            56,
+            82
+          ],
+          "explanation": "atomic_write uses a temp file plus os.replace. _dedupe fingerprints records by sorted JSON to drop duplicates. _check_id enforces a strict timestamp-plus-hex id pattern, which also blocks path traversal when ids become file names.",
+          "tourOrder": 10
+        },
+        {
+          "title": "Adding and merging batches",
+          "lineRange": [
+            85,
+            162
+          ],
+          "explanation": "add creates a batch with a timestamped random id and _ensure_gitignore keeps payload out of git. add_or_merge reuses the batch for the same fix, reason and kind, deduplicating records, and can absorb batches of superseded fixes. Old batches are removed only after the merged one is written, so a crash causes duplicates, not data loss.",
+          "tourOrder": 10
+        },
+        {
+          "title": "Load, list, remove",
+          "lineRange": [
+            164,
+            203
+          ],
+          "explanation": "Reads and writes go through id validation. load deliberately swallows the underlying error to avoid echoing payload text. list skips unreadable files with a warning rather than failing everything.",
+          "tourOrder": 10
+        },
+        {
+          "title": "Replay application",
+          "lineRange": [
+            206,
+            251
+          ],
+          "explanation": "remove_batches and apply_replay delete cleared batches and shrink reduced ones to still-failing records. Failures are logged without payload and returned, so a batch that cannot change is kept and its records will be released again next time. _fix_status reads the linked fix status defensively.",
+          "tourOrder": 10
+        },
+        {
+          "title": "replay",
+          "lineRange": [
+            254,
+            302
+          ],
+          "explanation": "Re-validates quarantined records against the current active mappings only; no agent, no new fixes. Meaning batches wait for their fix to be approved or kept, and batches of rejected fixes are reported as dead. Files are changed only after all results are collected, and remove=False lets the Pipeline defer that until the sink succeeds.",
+          "tourOrder": 10
+        }
+      ]
+    },
+    "src/aegis_healer/runlog.py": {
+      "overview": "An append-only JSONL audit trail of each validate run. It stores counts and field paths but never payload values, so it is safe to commit. It is part of the persistence step and is written by the Healer and read by the CLI runs command.",
+      "sections": [
+        {
+          "title": "RunRecord model",
+          "lineRange": [
+            1,
+            28
+          ],
+          "explanation": "Defines the record of one run: status, record counts, fixed field paths, pending id, LLM usage and a short message. The module docstring states the privacy rule of counts and paths only.",
+          "tourOrder": 10
+        },
+        {
+          "title": "Append and read",
+          "lineRange": [
+            31,
+            51
+          ],
+          "explanation": "append_run opens runs.jsonl in append mode and writes one JSON line per run. read_runs skips blank or malformed lines, so a damaged line never breaks the history, and returns the newest runs first up to a limit.",
+          "tourOrder": 10
+        },
+        {
+          "title": "Privacy-safe messages",
+          "lineRange": [
+            54,
+            81
+          ],
+          "explanation": "Result messages can contain payload values, so unless privacy is full only a fixed category code is stored, derived by matching known message prefixes. Under full privacy the message is kept but truncated to 300 characters.",
+          "tourOrder": 10
+        }
+      ]
+    },
+    "src/aegis_healer/notify.py": {
+      "overview": "Sends a webhook notice when a fix needs human review. Notices carry field paths and counts, never values. It is the notification piece of the persistence and review step and is passed to the Healer as an on_pending callback.",
+      "sections": [
+        {
+          "title": "Notice model",
+          "lineRange": [
+            1,
+            21
+          ],
+          "explanation": "PendingNotice carries the model key, pending id, affected field paths, minimum confidence, quarantined count and a message. LOCAL_HOSTS names the only hosts allowed to use plain http.",
+          "tourOrder": 10
+        },
+        {
+          "title": "URL check and text",
+          "lineRange": [
+            24,
+            45
+          ],
+          "explanation": "_check_url requires https, or http only for localhost, and raises errors that never echo the URL because it may hold a secret token. _text formats the human-readable line that points the reader to aegis review.",
+          "tourOrder": 10
+        },
+        {
+          "title": "webhook_notifier",
+          "lineRange": [
+            48,
+            76
+          ],
+          "explanation": "Validates the URL up front, then returns a send closure that POSTs JSON with a Slack and Discord compatible text field plus the full notice. The client disables redirects and environment proxy settings, and failures are logged by status code or exception type only and swallowed, so a broken webhook can never fail the pipeline.",
+          "tourOrder": 10
+        }
+      ]
+    },
+    "src/aegis_healer/pipeline.py": {
+      "overview": "The library entry point for ingestion jobs. Pipeline fetches a payload, lets the Healer validate and heal it, sinks valid records, then replays quarantined records that have since become valid. It builds on the Healer and quarantine from earlier steps and is tour step 11.",
+      "sections": [
+        {
+          "title": "PipelineRun result",
+          "lineRange": [
+            1,
+            23
+          ],
+          "explanation": "PipelineRun summarizes a run: the status, how many records were loaded (including released ones), how many remain quarantined, the pending fix id and the full HealResult.",
+          "tourOrder": 11
+        },
+        {
+          "title": "Pipeline setup",
+          "lineRange": [
+            26,
+            39
+          ],
+          "explanation": "The constructor takes callables for fetch and sink, the Pydantic model and an optional Healer and records path. Injecting the fetch and sink keeps the pipeline independent of any HTTP client or database.",
+          "tourOrder": 11
+        },
+        {
+          "title": "Fetch, heal and sink",
+          "lineRange": [
+            41,
+            56
+          ],
+          "explanation": "Fetch errors propagate so the caller's scheduler can retry. The docstring documents the delivery guarantee: a sink failure leaves healer writes and quarantine intact, so sinks must be idempotent. Dumps of sunk records are tracked to avoid duplicates later in the run.",
+          "tourOrder": 11
+        },
+        {
+          "title": "Replay quarantine",
+          "lineRange": [
+            57,
+            76
+          ],
+          "explanation": "Replay runs only if the healer persists and its store has a root. It uses remove=False so quarantine files change only after the sink accepts the released records; records the fetch already re-served are filtered out. Remaining counts exclude dead batches.",
+          "tourOrder": 11
+        },
+        {
+          "title": "Return value",
+          "lineRange": [
+            77,
+            83
+          ],
+          "explanation": "Packages everything into a PipelineRun for the caller.",
+          "tourOrder": 11
+        }
+      ]
+    },
+    "examples/pipeline/run_pipeline.py": {
+      "overview": "A runnable example that wires Pipeline to the demo API and a SQLite sink. It shows an end-to-end ingestion job with human review of agent fixes, and accompanies the pipeline wrapper in tour step 11.",
+      "sections": [
+        {
+          "title": "Setup",
+          "lineRange": [
+            1,
+            17
+          ],
+          "explanation": "Adds the demo folder to sys.path to reuse its UserProfile model, imports Healer and Pipeline, and reads the API URL from AEGIS_URL with a localhost default.",
+          "tourOrder": 11
+        },
+        {
+          "title": "fetch and sink",
+          "lineRange": [
+            20,
+            36
+          ],
+          "explanation": "fetch is a plain httpx GET that raises on bad status. sink upserts into SQLite with INSERT OR REPLACE keyed on user_id, which makes it idempotent as the Pipeline requires; the connection context manager commits or rolls back.",
+          "tourOrder": 11
+        },
+        {
+          "title": "main",
+          "lineRange": [
+            39,
+            51
+          ],
+          "explanation": "Runs the pipeline with auto_apply_threshold=1.0 so every agent fix waits for aegis review, then prints status, loaded and quarantined counts and the pending id, with a hint to review and re-run.",
+          "tourOrder": 11
+        }
+      ]
+    },
+    "examples/pipeline/README.md": {
+      "overview": "Step-by-step instructions for the pipeline example, covering the review and release cycle, plus notes on notifications, quarantine retention and idempotent sinks. It documents the behavior of the Pipeline class from tour step 11.",
+      "sections": [
+        {
+          "title": "Walkthrough",
+          "lineRange": [
+            1,
+            50
+          ],
+          "explanation": "Describes serving the demo API, relaxing the model so user_id accepts strings, running the script, approving the fix with aegis review, and running again so quarantined records are released. It explains why the threshold is 1.0 and that re-runs reuse the pending fix without new agent calls.",
+          "tourOrder": 11
+        },
+        {
+          "title": "Operational notes",
+          "lineRange": [
+            52,
+            63
+          ],
+          "explanation": "Explains that quarantine is kept until replayed, how schema and meaning batches differ, that rejected meaning fixes leave dead batches discarded via aegis replay, and the one-writer-per-.aegis rule. It repeats that sinks must be idempotent.",
+          "tourOrder": 11
+        }
+      ]
+    },
+    "examples/demo/README.md": {
+      "overview": "Explains the demo scenario: v1.json is the original vendor API and v2.json is a drifted version. It gives the CLI commands to see detection, healing, review and history, and belongs to tour step 12.",
+      "sections": [
+        {
+          "title": "Drift description and setup",
+          "lineRange": [
+            1,
+            17
+          ],
+          "explanation": "Lists the drift in v2: camelCase keys, split name, status string instead of boolean, Unix timestamp, nested address and string IDs. It also covers serving the files, where .aegis is created, privacy modes and the LLM call limit.",
+          "tourOrder": 12
+        },
+        {
+          "title": "Command walkthrough",
+          "lineRange": [
+            19,
+            36
+          ],
+          "explanation": "Five steps: check v1 for no drift, check v2 so the matcher and agent heal most fields while user_id is refused, edit the model to accept strings, re-run and review, then confirm a clean run and view history.",
+          "tourOrder": 12
+        },
+        {
+          "title": "Generating a model",
+          "lineRange": [
+            38,
+            40
+          ],
+          "explanation": "Points to aegis init to infer a model from sample data.",
+          "tourOrder": 12
+        }
+      ]
+    },
+    "examples/demo/v1.json": {
+      "overview": "The baseline API payload: two user records with integer ids, snake_case keys, an ISO signup date, a boolean is_active flag and a flat address. It matches the demo UserProfile model and produces no drift.",
+      "sections": [
+        {
+          "title": "Baseline records",
+          "lineRange": [
+            1,
+            8
+          ],
+          "explanation": "Two records, Alice and Bob, showing the original contract that the drifted v2 payload is compared against.",
+          "tourOrder": 12
+        }
+      ]
+    },
+    "examples/demo/v2.json": {
+      "overview": "The drifted payload for the same two users. Nearly every field changed shape, which exercises the matcher, the agent and the validation gate.",
+      "sections": [
+        {
+          "title": "Drifted records",
+          "lineRange": [
+            1,
+            10
+          ],
+          "explanation": "Keys are renamed (userId, emailAddress), full_name is split into first_name and last_name, signupTimestamp is a Unix number, status replaces is_active, and the address moves under contactInfo.mailingAddress with renamed keys. The user_id values are strings such as a3f1-b8c2-1001, a real contract change that rules and the agent refuse to map to an int.",
+          "tourOrder": 12
+        }
+      ]
+    },
+    "examples/meaning/README.md": {
+      "overview": "Walkthrough for the dollars-to-cents meaning-drift demo. Field names and types never change, so only Aegis's meaning checks catch the shift. It is the hands-on companion to the meaning package in the tour and needs no API key.",
+      "sections": [
+        {
+          "title": "Scenario and setup",
+          "lineRange": [
+            1,
+            13
+          ],
+          "explanation": "Explains that schema checks pass because only the meaning of `amount` changes (dollars to cents, x100). It serves the fixtures with a local HTTP server and notes that meaning checks never call the LLM. State lives in `.aegis/` in the working folder.",
+          "tourOrder": 12
+        },
+        {
+          "title": "Baseline learning",
+          "lineRange": [
+            15,
+            23
+          ],
+          "explanation": "Aegis learns normal from healthy runs. A field needs 20 records of history before it is checked, and each run adds 25, so one run is enough. `aegis profile` shows counts, kind and typical size, never the raw values (a privacy choice).",
+          "tourOrder": 12
+        },
+        {
+          "title": "Detect, review, replay",
+          "lineRange": [
+            25,
+            35
+          ],
+          "explanation": "The cents file is blocked and quarantined with a pending fix (exit 1). `aegis review` offers apply fix (read amount x0.01), keep data, or reject. `aegis replay` then releases the quarantined records converted back to dollars.",
+          "tourOrder": 12
+        },
+        {
+          "title": "Alternatives and caveats",
+          "lineRange": [
+            37,
+            48
+          ],
+          "explanation": "Covers the keep-data path (the baseline resets), reject (the batch becomes dead and can be discarded), and `--no-meaning` to skip checks. It warns that profiles may store short lowercase or uppercase category words such as `usd`, and that numeric strings count as text and are not scale-checked. It ends with how to reset state.",
+          "tourOrder": 12
+        }
+      ]
+    },
+    "examples/meaning/payments_v2.json": {
+      "overview": "Fixture of 25 payments where `amount` is expressed in cents, the same payments as the v1 file but multiplied by 100. The records still validate against the Payment model, so only the meaning-drift detector flags them. It is served by the demo in the README next to it.",
+      "sections": [
+        {
+          "title": "First payment record",
+          "lineRange": [
+            2,
+            7
+          ],
+          "explanation": "A record with id, amount (1250, which is 12.50 dollars in v1), currency `usd` and an ISO timestamp. The shape matches v1 exactly; only the magnitude differs.",
+          "tourOrder": 12
+        },
+        {
+          "title": "Remaining records",
+          "lineRange": [
+            8,
+            151
+          ],
+          "explanation": "Records 1001 to 1024 repeat the same four fields with ids rising by one and amounts around 3000 to 36000. Amounts about 100x the learned baseline trigger the scale-shift detection. Dates advance daily with varying times.",
+          "tourOrder": 12
+        }
+      ]
+    },
+    "evals/real_api/README.md": {
+      "overview": "Design and usage doc for the real-API evaluation harness. It explains how breaking changes mined from public OpenAPI history are turned into cases, scored by outcome, split into dev and test, and reproduced. It sets the rules for which numbers may be quoted.",
+      "sections": [
+        {
+          "title": "Purpose and outcomes",
+          "lineRange": [
+            1,
+            33
+          ],
+          "explanation": "The hand-written fixtures cannot support a claim about real drift, so this eval uses real schema changes with synthetic values and scores the loaded values, not just the status. The table defines seven outcomes. `wrong_applied` is the silent-corruption safety metric, and `not_breaking` is excluded from N. Headline is repaired/N, shown with the wrong-applied rate for rules-only and rules+agent.",
+          "tourOrder": 13
+        },
+        {
+          "title": "Cases and deduplication",
+          "lineRange": [
+            35,
+            49
+          ],
+          "explanation": "Each case includes distractor added fields so a wrong mapping loads a visibly wrong value. Duplicates caused by `$ref` expansion are merged by a change signature. The doc admits this can over-merge, which only shrinks N.",
+          "tourOrder": 13
+        },
+        {
+          "title": "Dev/test discipline",
+          "lineRange": [
+            51,
+            62
+          ],
+          "explanation": "Cases split about 30/70 by a stable hash of the id. The test split runs only confirmed cases, once, and refuses to rerun without `--rerun`. Dev results never enter the headline, which guards against tuning on the test set.",
+          "tourOrder": 13
+        },
+        {
+          "title": "Review workflow",
+          "lineRange": [
+            64,
+            86
+          ],
+          "explanation": "Describes REVIEW.md: confirm a row, fix it with `target<-source[:convert]` syntax, or write `REFUSE`. Labels are validated for achievability (all removed fields mapped, converts type-correct, dry run passes) and `review apply` exits non-zero on errors.",
+          "tourOrder": 13
+        },
+        {
+          "title": "Reproduce and select",
+          "lineRange": [
+            88,
+            127
+          ],
+          "explanation": "Lists the CLI commands from mining to reporting. `select` is deterministic and outcome-blind (sha256 ordering, per-API caps, pooled leftovers). It also documents the run preconditions: key, live preflight, and abort after more than 3 agent errors.",
+          "tourOrder": 13
+        },
+        {
+          "title": "Outputs and limits",
+          "lineRange": [
+            129,
+            163
+          ],
+          "explanation": "Each run writes its own directory with raw JSON and a report. The doc states that resume and README numbers must come from `results/*.md` only. Known limits include the one-hop `$ref` flattening, synthetic values, no meaning drift, and lax Pydantic models that make some retypes not breaking.",
+          "tourOrder": 13
+        }
+      ]
+    },
+    "evals/real_api/runner.py": {
+      "overview": "Offline runner that feeds each eval case through the real Healer in rules mode or agent mode and returns classified rows. It builds the model and payloads, guards against API outages that would otherwise look like safe refusals, and aborts when the agent fails repeatedly. It sits between the case/payload builders and scoring.py.",
+      "sections": [
+        {
+          "title": "Imports and row type",
+          "lineRange": [
+            1,
+            24
+          ],
+          "explanation": "Imports Healer, the agent's Usage and FileStore, plus the case helpers and the classifier. A Row is (case, outcome, usage, error). `AgentOutage` is raised when more than `MAX_AGENT_ERRORS` cases end with the agent called but unanswered.",
+          "tourOrder": 13
+        },
+        {
+          "title": "Model and preflight",
+          "lineRange": [
+            27,
+            53
+          ],
+          "explanation": "`_reason` shortens an exception to one line. `preflight_agent` makes one tiny live call because the proposer swallows API errors, and a bad key would otherwise score as safe deferrals and correct refusals. `make_agent_proposer` imports lazily so rules mode needs no LLM dependencies.",
+          "tourOrder": 13
+        },
+        {
+          "title": "Running one case",
+          "lineRange": [
+            56,
+            88
+          ],
+          "explanation": "The Healer is built with persist, meaning and quarantine all off, so only schema repair is measured, using a per-case FileStore directory under tmp. Any exception becomes `crashed`, so one bad case never aborts the run. If the agent was called and no tokens came back, a deferral or refusal is relabelled `agent_error`, so outages are not counted as Aegis decisions.",
+          "tourOrder": 13
+        },
+        {
+          "title": "Running all cases",
+          "lineRange": [
+            91,
+            120
+          ],
+          "explanation": "Agent mode requires `ANTHROPIC_API_KEY` and a passing preflight before any case runs. Rules mode forces `proposer=None`, so the comparison is clean. The loop counts agent errors and raises `AgentOutage` once the cap is exceeded.",
+          "tourOrder": 13
+        }
+      ]
+    },
+    "evals/real_api/scoring.py": {
+      "overview": "Value-level scoring for the eval. It maps a HealResult and the expected records to one of seven outcomes, then aggregates counts and rates overall, per API and per kind. It encodes the rule that a repair counts only if the loaded values are right.",
+      "sections": [
+        {
+          "title": "Outcome vocabulary",
+          "lineRange": [
+            1,
+            32
+          ],
+          "explanation": "Defines the `Outcome` literal and the matching `OUTCOMES` tuple, which fixes column order in reports. `not_breaking` is the only outcome in `EXCLUDED_FROM_N`.",
+          "tourOrder": 13
+        },
+        {
+          "title": "classify",
+          "lineRange": [
+            35,
+            54
+          ],
+          "explanation": "Takes `result=None` as a crash. An `ok` status means Pydantic coercion absorbed the change: with correct values on a repair case it is `not_breaking`, otherwise `wrong_applied`. `healed` is `repaired` only if the records equal the expected ones, else `wrong_applied`. Everything else is `correct_refusal` for refuse cases and `safe_deferral` for repair cases.",
+          "tourOrder": 13
+        },
+        {
+          "title": "Aggregation",
+          "lineRange": [
+            57,
+            77
+          ],
+          "explanation": "`_block` computes N (excluding not_breaking), a count for every outcome, and the repair and wrong-applied rates, guarding division by zero. `summarize` builds the overall block plus `by_api` and `by_kind` blocks over the sorted distinct values.",
+          "tourOrder": 13
+        }
+      ]
+    },
+    "evals/real_api/LABELING.md": {
+      "overview": "Provenance note for the eval labels. It states that Claude, not a human, labeled the 75 cases against written rules, and how that must be reported. It also records the phantom-removal fix and the final case mix.",
+      "sections": [
+        {
+          "title": "Who labeled",
+          "lineRange": [
+            1,
+            5
+          ],
+          "explanation": "States plainly that Claude labeled the cases at the author's request and that results must be described as labeled by Claude against written rules, never as human-checked. This is an honesty constraint on how the numbers are quoted.",
+          "tourOrder": 13
+        },
+        {
+          "title": "Labeling rules",
+          "lineRange": [
+            7,
+            19
+          ],
+          "explanation": "Each case asks whether a data engineer would map the old field to the new one because it holds the same data. Rules cover confirming, `REFUSE` when a fix would invent data, correcting a wrong suggestion, and leaving unsure cases blank. Blank cases stay drafted and never count. The result is 68 confirmed and 7 blank.",
+          "tourOrder": 13
+        },
+        {
+          "title": "Phantom removals",
+          "lineRange": [
+            21,
+            26
+          ],
+          "explanation": "An early pass found 30 of 90 mined cases were not real breaking changes because the field sat one `$ref` hop deeper. The miner now checks against the fully resolved spec, so the labeled set has none.",
+          "tourOrder": 13
+        },
+        {
+          "title": "Case mix",
+          "lineRange": [
+            28,
+            31
+          ],
+          "explanation": "The kept cases are Stripe 36, GitHub 25, Twilio 8 and Box 6, with Stripe above the planned 40% cap. The 68 confirmed cases are 52 test, 16 dev, 28 repair and 40 refuse.",
+          "tourOrder": 13
+        }
+      ]
+    },
+    "evals/real_api/results/2026-11-22-test-1/2026-11-22.md": {
+      "overview": "Recorded report of the single headline test-split run on 2026-11-22 (Aegis 0.1.2, claude-haiku-5-5). Rules-only repaired 8.2% of 49 cases and rules+agent 28.6%, with zero wrongly applied in either mode. It is the source for any numbers quoted in the README or resume.",
+      "sections": [
+        {
+          "title": "Run metadata and headline",
+          "lineRange": [
+            1,
+            15
+          ],
+          "explanation": "Lists version, model, split, run id, modes, and zero prior test runs, so this is a first run. The two bold headline lines give the repair rates (4/49 and 14/49) and 0/49 wrongly auto-applied, with 3 not-breaking cases excluded.",
+          "tourOrder": 13
+        },
+        {
+          "title": "Outcome comparison",
+          "lineRange": [
+            17,
+            29
+          ],
+          "explanation": "Side-by-side table. The agent turns 10 safe deferrals into repairs (15 to 5 deferrals). Correct refusals stay at 30, so the agent adds repairs without increasing wrong applications.",
+          "tourOrder": 13
+        },
+        {
+          "title": "Per API and per kind",
+          "lineRange": [
+            31,
+            47
+          ],
+          "explanation": "Stripe and Twilio carry the agent lift (Twilio 0 to 4 of 8), while GitHub stays at 0 of 11 in both modes. By kind, renames go from 0/14 to 9/14, and all 30 unmappable cases are refused. Retype shows n/a because those cases are not_breaking.",
+          "tourOrder": 13
+        },
+        {
+          "title": "Failure lists",
+          "lineRange": [
+            49,
+            92
+          ],
+          "explanation": "Wrong-applied, crashed and agent-error lists are all empty for the test split. The dev/drafted block is empty (n/a), as expected, because the test run only ran confirmed cases.",
+          "tourOrder": 13
+        },
+        {
+          "title": "Usage and cost",
+          "lineRange": [
+            93,
+            107
+          ],
+          "explanation": "Agent run totals: 46 LLM calls, 191,972 input tokens, 7,813 output tokens, and an estimated cost of $0.0231. Headline-only and all-case totals are identical here.",
+          "tourOrder": 13
+        }
+      ]
+    },
+    "tests/fakes.py": {
+      "overview": "Shared test doubles that let the suite exercise the healer without live LLM calls. It provides a fake Proposer, a fake structured-output LLM, and helpers for building mappings and a ready-made v2 agent patch. These are what keep the tour's tests deterministic.",
+      "sections": [
+        {
+          "title": "FakeProposer",
+          "lineRange": [
+            1,
+            23
+          ],
+          "explanation": "Implements the Proposer protocol: records each request, honors a budget below 1 by raising `BudgetExceeded`, runs the validation `check` callback on its fixed patch (so the real safety gate is exercised), and returns the mappings stamped `origin='agent'`. `last_usage` is reset on every call and then set to fixed token counts.",
+          "tourOrder": 14
+        },
+        {
+          "title": "FakeStructuredLLM",
+          "lineRange": [
+            26,
+            35
+          ],
+          "explanation": "Stands in for the object returned by `with_structured_output`. `invoke` records the messages and returns the patches in order, repeating the last one once exhausted. This is for testing the LangGraph retry loop.",
+          "tourOrder": 14
+        },
+        {
+          "title": "Mapping helpers",
+          "lineRange": [
+            38,
+            56
+          ],
+          "explanation": "`m` builds an agent-origin `FieldMapping` with defaults. `v2_agent_patch` returns the three mappings (id to int, registered to a datetime, zip to postal_code) that heal the V2 payload at a chosen confidence, which tests use to cross or miss the auto-apply threshold.",
+          "tourOrder": 14
+        }
+      ]
+    },
+    "tests/test_healer.py": {
+      "overview": "Main pytest module for Healer behaviour, run entirely against FakeProposer and a temporary FileStore. It covers the happy path, thresholds, persistence, safety rejection of bad or out-of-scope agent patches, mixed drift in one batch, pending-fix reuse, legacy proposers and logging. It shows the whole detect, rules, agent, validate flow as executable specs.",
+      "sections": [
+        {
+          "title": "Setup and helpers",
+          "lineRange": [
+            1,
+            18
+          ],
+          "explanation": "Imports the fakes and shared fixtures. The `store` fixture is a FileStore under `tmp_path`, and `healer()` builds a Healer with an optional fake proposer.",
+          "tourOrder": 14
+        },
+        {
+          "title": "Outcomes and thresholds",
+          "lineRange": [
+            21,
+            67
+          ],
+          "explanation": "Covers ok, healed above the threshold (and persisted), pending below it, and threshold 1.0 always pending for agent fixes. It also checks that deterministic renames heal with no agent, the agent sees only unresolved fields, a missing key gives a clean failure, and envelopes and empty lists work.",
+          "tourOrder": 14
+        },
+        {
+          "title": "Errors and persistence",
+          "lineRange": [
+            70,
+            93
+          ],
+          "explanation": "Invalid thresholds raise `ValueError`. `raise_for_status` raises `DriftError`. `persist=False` heals in memory only. An unmappable target fails with the agent's reason and leaves the active version at 0.",
+          "tourOrder": 14
+        },
+        {
+          "title": "Safety and regressions",
+          "lineRange": [
+            96,
+            159
+          ],
+          "explanation": "A bad agent patch is never applied. `test_scope_bypass_never_applies` shows a proposer cannot slip in a mapping outside the drifted fields (an injected role), and nothing is written to disk. Further tests cover vanished sources in saved mappings, renamed optional fields, threshold 1.0 still applying rule fixes, mixed drift shapes in one batch, and clean failure on `AgentError`.",
+          "tourOrder": 14
+        },
+        {
+          "title": "Pending reuse",
+          "lineRange": [
+            162,
+            198
+          ],
+          "explanation": "An open pending fix is reused with no repeat agent calls and only one notification. It is not reused if it does not fit the new drift shape, and a stale one is ignored after the active version changes.",
+          "tourOrder": 14
+        },
+        {
+          "title": "Legacy and logging edge cases",
+          "lineRange": [
+            201,
+            266
+          ],
+          "explanation": "Two-argument proposers without `budget` still work and respect a zero budget. A store without a root warns once about quarantine, and not at all when quarantine is off. A proposer whose `last_usage` is stale must not be double-counted.",
+          "tourOrder": 14
+        }
+      ]
+    },
+    ".github/workflows/ci.yml": {
+      "overview": "Continuous integration for the repo: lint with ruff and run pytest on every push to main and every pull request. It tests on Linux and Windows across Python 3.11 and 3.12.",
+      "sections": [
+        {
+          "title": "Triggers and permissions",
+          "lineRange": [
+            1,
+            8
+          ],
+          "explanation": "Runs on pushes to main and on all pull requests. The token is limited to `contents: read` (least privilege).",
+          "tourOrder": 14
+        },
+        {
+          "title": "Test matrix and steps",
+          "lineRange": [
+            10,
+            26
+          ],
+          "explanation": "A four-way matrix (ubuntu and windows, Python 3.11 and 3.12) with `fail-fast: false`, so one failing cell does not hide the others. Steps: checkout, set up Python, `pip install -e \".[dev]\"`, `ruff check .`, then `pytest -q`. A comment reminds you to pin actions to commit SHAs before going public.",
+          "tourOrder": 14
+        }
+      ]
+    },
+    "examples/github-actions/aegis-drift.yml": {
+      "overview": "Example scheduled GitHub Actions workflow that runs `aegis check` every six hours and turns the result into a pull request. Exit code 0 opens an auto-applied-fix PR, 1 opens a review PR, and 2 fails the job. It is meant to be copied into a user's repo.",
+      "sections": [
+        {
+          "title": "Triggers, permissions, concurrency",
+          "lineRange": [
+            1,
+            16
+          ],
+          "explanation": "Runs on a cron schedule (`17 */6 * * *`) or manually. It needs write access to contents and pull requests to push branches and open PRs. The concurrency group stops overlapping runs without cancelling a running one.",
+          "tourOrder": 14
+        },
+        {
+          "title": "Pause switch and PR gate",
+          "lineRange": [
+            17,
+            40
+          ],
+          "explanation": "The `AEGIS_PAUSED` repository variable disables the job. A gate step skips the run while any open `aegis/*` PR exists, since `.aegis` on main is then behind.",
+          "tourOrder": 14
+        },
+        {
+          "title": "Pinned install",
+          "lineRange": [
+            42,
+            52
+          ],
+          "explanation": "Requires the `AEGIS_PIP_SPEC` variable and has no default on purpose, because an unpinned package name could resolve to a stranger's package in a job holding secrets.",
+          "tourOrder": 14
+        },
+        {
+          "title": "Drift check and exit codes",
+          "lineRange": [
+            54,
+            82
+          ],
+          "explanation": "Runs `aegis check` with masked privacy and a cap of 10 LLM calls, captures the output, and records the exit code with `set +e`. Exit 2 (unfixable) and any unexpected code fail the job.",
+          "tourOrder": 14
+        },
+        {
+          "title": "Auto-applied fix PR",
+          "lineRange": [
+            84,
+            109
+          ],
+          "explanation": "On exit 0 only `.aegis/mappings` and `.aegis/history` are staged. Per-run files such as runs.jsonl and profiles are deliberately excluded. If something changed, the step pushes an `aegis/auto-<run>` branch and opens a PR for a human to review before merging.",
+          "tourOrder": 14
+        },
+        {
+          "title": "Review PR",
+          "lineRange": [
+            111,
+            172
+          ],
+          "explanation": "On exit 1 an inline Python snippet lists pending fix ids by kind. Schema fixes are approved on the branch so that merging the PR approves them, while meaning fixes are never auto-approved and need a human to run `aegis review`. The PR body carries the Aegis output, and a run with no pending fixes fails loudly.",
+          "tourOrder": 14
+        }
+      ]
+    },
+    "evals/real_api/__init__.py": {
+      "overview": "Empty package marker for the real-API evaluation harness.",
+      "sections": []
+    },
+    "evals/real_api/__main__.py": {
+      "overview": "CLI entry point for the real-API eval harness with mine, select, review, run and report subcommands that orchestrate the full dataset-to-report pipeline.",
+      "sections": []
+    },
+    "evals/real_api/cases.py": {
+      "overview": "Defines the Case and ExpectedMap data models plus deterministic dev/test split and JSON load/save helpers for eval cases.",
+      "sections": []
+    },
+    "evals/real_api/miner/candidates.py": {
+      "overview": "Mines draft eval cases from pairs of spec versions by diffing schemas, pairing removed and added fields into renames, moves or retypes, and deduplicating results.",
+      "sections": []
+    },
+    "evals/real_api/miner/diff.py": {
+      "overview": "Computes removed, added and retyped fields between two flattened schemas.",
+      "sections": []
+    },
+    "evals/real_api/miner/sources.py": {
+      "overview": "Static registry of public API spec sources (repo, spec path and ref pairs) used for mining real schema-drift cases.",
+      "sections": []
+    },
+    "evals/real_api/miner/specs.py": {
+      "overview": "Clones spec repos and reads OpenAPI specs at a git ref, resolving refs into flattened per-schema field maps with cycle and fan-out guards.",
+      "sections": []
+    },
+    "evals/real_api/payloads.py": {
+      "overview": "Builds old-record and new-payload fixtures from a case's field maps, with nested paths, type conversions and distractor values for added fields.",
+      "sections": []
+    },
+    "evals/real_api/report.py": {
+      "overview": "Renders the markdown and summary report for an eval run, with headline numbers for the confirmed test split, per-mode tables and usage breakdowns.",
+      "sections": []
+    },
+    "evals/real_api/review.py": {
+      "overview": "Renders drafted cases to a markdown review table and applies human edits back to case files with strict row parsing and runnable-fix validation.",
+      "sections": []
+    },
+    "evals/real_api/tests/seed_cases.py": {
+      "overview": "Test helper that seeds a small set of rename, unmappable and move/retype cases into a directory.",
+      "sections": []
+    },
+    "evals/real_api/tests/test_cases.py": {
+      "overview": "Tests for case split stability, JSON roundtrip and label consistency rules.",
+      "sections": []
+    },
+    "evals/real_api/tests/test_cli.py": {
+      "overview": "Tests for the eval CLI covering run defaults, exit codes, report selection, test-split safeguards and the select subcommand with quotas and pool handling.",
+      "sections": []
+    },
+    "evals/real_api/tests/test_e2e.py": {
+      "overview": "End-to-end test running mine, review, run and report against a temporary git spec repo with an oracle proposer.",
+      "sections": []
+    },
+    "evals/real_api/tests/test_miner.py": {
+      "overview": "Tests for spec fetching, schema flattening, diffing and candidate mining including renames, ambiguity, shared components and ref-hop edge cases.",
+      "sections": []
+    },
+    "evals/real_api/tests/test_payloads.py": {
+      "overview": "Tests for payload building: nesting, renames, moves, conversions, determinism and distractor values.",
+      "sections": []
+    },
+    "evals/real_api/tests/test_report.py": {
+      "overview": "Tests for report headline counts, scope labels, crash/error listings and agent-not-run messaging.",
+      "sections": []
+    },
+    "evals/real_api/tests/test_review.py": {
+      "overview": "Tests for review rendering and apply, covering escaping, malformed rows, fix validation and idempotency.",
+      "sections": []
+    },
+    "evals/real_api/tests/test_runner.py": {
+      "overview": "Tests for the runner with rules and fake agent proposers, covering preflight, outages, crashes and determinism.",
+      "sections": []
+    },
+    "evals/real_api/tests/test_scoring.py": {
+      "overview": "Tests for outcome classification and summary rate computation including the not-breaking case.",
+      "sections": []
+    },
+    "tests/fixtures/models.py": {
+      "overview": "Pydantic v1/v2 sample models (User, Address and internal variants) used as the target schemas in drift tests.",
+      "sections": []
+    },
+    "tests/fixtures/payloads.py": {
+      "overview": "Sample API payload dictionaries for the baseline (v1) and drifted (v2) response shapes shared across tests.",
+      "sections": []
+    },
+    "tests/test_agent.py": {
+      "overview": "Tests the LLM-backed proposer: retry on invalid output, attempt limits, origin forcing, scope rejection, prompt-injection resistance and default LLM settings.",
+      "sections": []
+    },
+    "tests/test_cli.py": {
+      "overview": "End-to-end CLI tests covering check, review, history/rollback, init, exit codes, URL/header redaction, redirect handling and privacy flags.",
+      "sections": []
+    },
+    "tests/test_codegen.py": {
+      "overview": "Tests model code generation from sample records, including nested types, optional fields, hostile-key injection safety and randomized round-trips.",
+      "sections": []
+    },
+    "tests/test_detect.py": {
+      "overview": "Tests drift detection reporting for clean v1, v2 drift, type mismatches and nested-model expansion.",
+      "sections": []
+    },
+    "tests/test_mapping.py": {
+      "overview": "Tests applying field mappings and transforms (rename, move, int coercion, concat, value map, epoch) to payloads.",
+      "sections": []
+    },
+    "tests/test_matcher.py": {
+      "overview": "Tests the deterministic rule-based matcher, ensuring ambiguous or competing candidates are not guessed and type mismatches are coerced safely.",
+      "sections": []
+    },
+    "tests/test_meaning_cli.py": {
+      "overview": "CLI tests for semantic (meaning) drift such as scale and timezone changes, including review, keep, profile and demo workflows.",
+      "sections": []
+    },
+    "tests/test_meaning_store.py": {
+      "overview": "Tests the store's handling of meaning-drift pending fixes: roundtrips, keep/reset, replay gates, supersede and repoint behavior.",
+      "sections": []
+    },
+    "tests/test_notify.py": {
+      "overview": "Tests pending-fix notifications through callbacks and webhooks, including URL validation, redirect refusal, failure swallowing and no value leakage.",
+      "sections": []
+    },
+    "tests/test_paths.py": {
+      "overview": "Tests path helpers for flattening payloads, setting/popping nested paths, listing model paths and FieldMapping validation.",
+      "sections": []
+    },
+    "tests/test_pipeline.py": {
+      "overview": "Tests the fetch-validate-load pipeline: quarantining invalid records, releasing them after approval, deduplication and sink failure handling.",
+      "sections": []
+    },
+    "tests/test_privacy.py": {
+      "overview": "Tests payload masking and redaction so values never reach the LLM, pending reports, errors or logs unless full mode is opted into.",
+      "sections": []
+    },
+    "tests/test_quarantine.py": {
+      "overview": "Extensive tests of record quarantine and replay: batch IDs, gitignore handling, partial release, CLI replay options and failure recovery.",
+      "sections": []
+    },
+    "tests/test_runlog.py": {
+      "overview": "Tests the append-only run log: ordering, malformed-line tolerance, no payload values, categorical messages and the CLI runs table.",
+      "sections": []
+    },
+    "tests/test_store.py": {
+      "overview": "Tests the mapping store: versioned save, rollback, pending approval/rejection, path-traversal safety and atomic writes.",
+      "sections": []
+    },
+    "tests/test_usage.py": {
+      "overview": "Tests LLM token usage and cost accounting, budget enforcement and usage reporting in results and the CLI.",
+      "sections": []
+    },
+    "tests/test_validate.py": {
+      "overview": "Tests validation of proposed patches: unknown sources/targets, duplicate targets and sample-failure rejection.",
+      "sections": []
+    },
+    "src/aegis_healer/cli/replay_cmd.py": {
+      "overview": "Typer command `aegis replay` that re-checks quarantined records against current mappings, dedupes released records, optionally writes them atomically to a JSONL file before removing batches, and can discard batches belonging to rejected fixes.",
+      "sections": []
+    },
+    "src/aegis_healer/cli/init_cmd.py": {
+      "overview": "Implements `aegis init`: fetches live API JSON, infers a Pydantic model via codegen, and writes it to a file (refusing to overwrite without --force), then prints the follow-up `aegis check` command.",
+      "sections": []
+    },
+    "src/aegis_healer/cli/profile_cmd.py": {
+      "overview": "Implements `aegis profile`: renders a Rich table of the learned per-field baseline (record count, dominant kind, typical magnitude, timezone, category count) from aggregates only, never raw values.",
+      "sections": []
+    },
+    "src/aegis_healer/cli/review_cmd.py": {
+      "overview": "Implements `aegis review`, `history` and `rollback`: interactive or by-id approve/reject/keep of pending schema and meaning fixes, listing mapping version history, and restoring an old version; hints at `aegis replay` after a fix.",
+      "sections": []
+    },
+    "src/aegis_healer/cli/runs_cmd.py": {
+      "overview": "Implements `aegis runs`: prints a table of the most recent validate() runs (time, model, status, records, fixed fields, LLM calls, cost) from the run log.",
+      "sections": []
+    },
+    "src/aegis_healer/codegen.py": {
+      "overview": "Infers Pydantic model source code from sample JSON records, merging field types and optionality across records and nested objects/lists. Treats API keys as untrusted by sanitizing identifiers and emitting original keys only as repr()'d aliases.",
+      "sections": []
+    },
+    "docs/superpowers/plans/2026-11-19-aegis-healer.md": {
+      "overview": "Phase 1 implementation plan for the aegis-healer library and `aegis` CLI: 12 tasks covering drift detection, whitelisted-transform mappings, deterministic matcher, patch validator, SQLite/Postgres stores, LangGraph Haiku proposer, Healer orchestrator with confidence thresholds, and CI/demo packaging.",
+      "sections": []
+    },
+    "docs/superpowers/plans/2026-11-20-hitl-pipeline.md": {
+      "overview": "Phase 2 plan turning the library into a self-healing pipeline: agent privacy mode, LLM call budget, append-only run log, quarantine and replay, pending-fix notifications, a Pipeline wrapper, and a GitHub Actions human-in-the-loop PR approval example.",
+      "sections": []
+    },
+    "docs/superpowers/plans/2026-11-20-meaning-drift.md": {
+      "overview": "Phase 3 plan for detecting same-name-different-meaning drift (units, timezones, enum codes) via learned per-field profiles, a configurable block/flag/off policy, a scale factor on FieldMapping, and Healer, CLI and replay-gate integration.",
+      "sections": []
+    },
+    "docs/superpowers/plans/2026-11-21-real-api-eval.md": {
+      "overview": "Plan for a real-API evaluation harness that mines OpenAPI spec git history into human-labeled breaking-change cases, then runs Healer offline and scores repair and wrong-fix rates, with miner, review round-trip, CLI and report.",
+      "sections": []
+    },
+    "evals/real_api/REVIEW.md": {
+      "overview": "Generated 75-row review table (Box, GitHub, Stripe, Twilio) of drafted eval cases with change, context, candidate mappings and confirm/fix columns, edited to confirm or fix expected repairs or REFUSE.",
+      "sections": []
+    },
+    "evals/real_api/results/2026-11-22-dev-1/2026-11-22.json": {
+      "overview": "Aggregated results of the 2026-11-22 dev-split real-API eval run (rules mode only), with per-API and per-kind outcome counts, repair rates, and zeroed agent usage.",
+      "sections": []
+    },
+    "evals/real_api/results/2026-11-22-dev-1/2026-11-22.md": {
+      "overview": "Human-readable report of the dev eval run: no confirmed test cases (N=0), and dev/drafted rules-only outcomes of 2/17 repaired, 10/17 correct refusal, 5/17 safe deferral, 0 wrong-applied; agent not run.",
+      "sections": []
+    },
+    "evals/real_api/results/2026-11-22-dev-1/raw-rules.json": {
+      "overview": "Raw per-case rows for the rules-only dev run, recording each case id's outcome, token usage (all zero), label status, and error field.",
+      "sections": []
+    },
+    "evals/real_api/results/2026-11-22-test-1/2026-11-22.json": {
+      "overview": "Aggregated metrics for the 2026-11-22 real-API eval run on the confirmed test split, with rules-only and rules+agent results (counts, per-API and per-kind breakdowns, usage) plus run metadata and an honesty note.",
+      "sections": []
+    },
+    "evals/real_api/results/2026-11-22-test-1/raw-agent.json": {
+      "overview": "Raw per-case rows from the rules+agent mode of the eval run (case id, outcome, LLM usage, label status, error), used as input for aggregation.",
+      "sections": []
+    },
+    "evals/real_api/results/2026-11-22-test-1/raw-rules.json": {
+      "overview": "Raw per-case rows from the rules-only mode of the eval run (case id, outcome, zero LLM usage, label status, error), the baseline for comparison with the agent run.",
+      "sections": []
+    },
+    "examples/meaning/payments_v1.json": {
+      "overview": "Baseline fixture of 25 payment records with amount in dollars (12.50 to 480.00), plus id, currency and paid_at fields; the healthy API response in the meaning-drift demo.",
+      "sections": []
+    },
+    "docs/superpowers/specs/2026-11-21-real-api-eval-design.md": {
+      "overview": "Design spec for the real-API eval: goals, non-goals and anti-goals for measuring what share of real breaking API changes Aegis repairs, refuses or wrongly auto-applies, using frozen mined cases and a rules-only baseline.",
+      "sections": []
+    },
+    "evals/__init__.py": {
+      "overview": "Empty package marker making the evals directory importable.",
+      "sections": []
+    },
+    "evals/real_api/labels_claude.py": {
+      "overview": "One-off script holding Claude's per-case labels (confirm, fix column, refuse or unsure) for the real-API eval and writing them into REVIEW.md table rows; exits if any case lacks a label or a label names an unknown case.",
+      "sections": []
+    },
+    "evals/real_api/miner/__init__.py": {
+      "overview": "Package docstring for the spec-history miner that drafts eval cases from OpenAPI schema changes.",
+      "sections": []
+    },
+    "evals/real_api/tests/__init__.py": {
+      "overview": "Empty package marker for the real-API eval tests.",
+      "sections": []
+    },
+    "evals/real_api/tests/fixtures/spec_new.json": {
+      "overview": "Newer OpenAPI 3.0 fixture with a Widget schema (renamed, retyped and nested properties, oneOf), User, Node and Contact schemas, used as the 'after' spec for miner tests.",
+      "sections": []
+    },
+    "evals/real_api/tests/fixtures/spec_old.json": {
+      "overview": "Older OpenAPI 3.0 fixture counterpart to spec_new.json, giving the pre-change Widget and related schemas so the miner can diff breaking changes.",
+      "sections": []
+    },
+    "examples/demo/models.py": {
+      "overview": "Pydantic strict-mode contract models (Address and UserProfile) that the demo pipeline expects from the API.",
+      "sections": []
+    },
+    "examples/github-actions/README.md": {
+      "overview": "Setup guide for the GitHub Actions drift workflow: required secrets and variables, pinned pip spec, permissions, and how each outcome becomes a review PR.",
+      "sections": []
+    },
+    "examples/github-actions/list_pending.py": {
+      "overview": "Prints open pending fixes from .aegis/pending as '<id> <kind>' lines, skipping corrupt files; mirrors the heredoc inside aegis-drift.yml.",
+      "sections": []
+    },
+    "examples/meaning/models.py": {
+      "overview": "Demo contract for meaning-drift: a Payment model whose amount is in dollars.",
+      "sections": []
+    },
+    "readme-results.patch": {
+      "overview": "Git patch adding a 'Results on real API changes' table to README.md (49 real changes: rules-only vs rules+agent repair rates, refusals, zero wrong auto-applies, cost).",
+      "sections": []
+    },
+    "src/aegis_healer/meaning/__init__.py": {
+      "overview": "Package docstring for meaning-drift detection (baselines and checks for same-name, different-meaning data).",
+      "sections": []
+    },
+    "tests/conftest.py": {
+      "overview": "Pytest setup that clears CI colour env vars and forces plain terminal output so Rich ANSI codes do not break CLI assertions.",
+      "sections": []
+    },
+    "tests/fixtures/__init__.py": {
+      "overview": "Empty package marker for shared test fixtures.",
+      "sections": []
+    },
+    "tests/test_list_pending.py": {
+      "overview": "Tests list_pending.py (pending filtering, corrupt files, missing dir) and statically checks aegis-drift.yml: heredoc parity with the script, required pip spec, secret gating, bash-parseable run blocks, no profile commits, schema-only approval.",
+      "sections": []
+    },
+    "tests/test_meaning_config.py": {
+      "overview": "Tests MeaningConfig policy precedence (exact key, bare path, default), block as default, TOML loading and errors for invalid policies, TOML and non-UTF-8 files.",
+      "sections": []
+    },
+    "tests/test_meaning_detect.py": {
+      "overview": "Tests meaning-drift detect(): scale snapping (cents, epoch, percent), timezone shifts, new categories, baseline/batch minimums, non-mutation, sorted findings and seed symmetry.",
+      "sections": []
+    },
+    "tests/test_meaning_healer.py": {
+      "overview": "Integration tests of meaning drift inside Healer using fakes: block/flag/off policies, quarantine and replay, dry-run, profile learning rules, scale-fix composition with mappings, supersession after schema bumps.",
+      "sections": []
+    },
+    "tests/test_meaning_profile.py": {
+      "overview": "Tests meaning profile building: field classification, timezone classes, magnitude buckets, category caps, decay, median bucket, save/load round trip, value-free files and corrupt file handling.",
+      "sections": []
+    },
+    "tests/test_scale.py": {
+      "overview": "Tests the FieldMapping scale transform: ordering after transforms, int/float behaviour, validation of non-finite or zero scales, overflow refusals, mapping signature, describe output and agent exclusion.",
+      "sections": []
+    }
+  }
+}

@@ -4,16 +4,16 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
 import secrets
-import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from aegis_healer.fsutil import atomic_write, ensure_gitignore
+from aegis_healer.logs import log_event
 from aegis_healer.paths import model_key as key_of
 
 if TYPE_CHECKING:
@@ -21,6 +21,10 @@ if TYPE_CHECKING:
 
 _ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{6}$")
 _IGNORE_LINE = "quarantine/"
+EXPIRED_DIR = "quarantine-expired"  # exports of expired batches: raw payloads, gitignored
+MAX_AGE_DAYS = 30
+MERGE_WINDOW = timedelta(hours=24)  # merge only into recent batches, so expiry stays per-day
+SIZE_WARNING = 10_000  # records per model; a warning only, nothing is ever dropped
 
 BatchKind = Literal["schema", "meaning"]
 
@@ -35,6 +39,13 @@ class QuarantineBatch(BaseModel):
     kind: BatchKind = "schema"
     created_at: datetime
     records: list[dict[str, Any]]
+
+
+class ExpireResult(BaseModel):
+    expired: list[str] = Field(default_factory=list)  # batch ids exported then removed
+    records: int = 0
+    failed: list[str] = Field(default_factory=list)  # kept: export or removal failed
+    export_dir: str = ""
 
 
 class ReplayResult(BaseModel):
@@ -53,23 +64,15 @@ class ReplayResult(BaseModel):
     )
 
 
-def atomic_write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text)
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+def _fingerprint(record: dict[str, Any]) -> str:
+    return json.dumps(record, sort_keys=True)
 
 
 def _dedupe(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     seen: set[str] = set()
     out = []
     for record in records:
-        fingerprint = json.dumps(record, sort_keys=True)
+        fingerprint = _fingerprint(record)
         if fingerprint not in seen:
             seen.add(fingerprint)
             out.append(record)
@@ -88,12 +91,7 @@ class Quarantine:
         self.dir = self.root / "quarantine"
 
     def _ensure_gitignore(self) -> None:
-        path = self.root / ".gitignore"
-        existing = path.read_text(encoding="utf-8") if path.exists() else ""
-        if _IGNORE_LINE in existing.splitlines():
-            return
-        sep = "" if not existing or existing.endswith("\n") else "\n"
-        atomic_write(path, f"{existing}{sep}{_IGNORE_LINE}\n")
+        ensure_gitignore(self.root, _IGNORE_LINE)
 
     def add(
         self,
@@ -141,12 +139,22 @@ class Quarantine:
         ]
         if moved:
             records = _dedupe([r for b in moved for r in b.records] + list(records))
-        existing = [
+        same = [
             b
             for b in batches
             if b.pending_id == pending_id and b.reason == reason and b.kind == kind
         ]
+        # Merge only into a recent batch: a batch that kept absorbing records would make
+        # its newest records expire with its oldest. Skip records any same-key batch holds.
+        cutoff = datetime.now(UTC) - MERGE_WINDOW
+        existing = [b for b in same if b.created_at >= cutoff]
+        target = existing[0].id if existing else None
+        held = {_fingerprint(r) for b in same if b.id != target for r in b.records}
+        records = [r for r in records if _fingerprint(r) not in held]
         if not existing and not records:
+            if same:  # everything is already quarantined in an older batch
+                remove_batches(self, [b.id for b in moved])
+                return same[-1].id
             return None
         if not existing:
             batch_id = self.add(model_key, records, reason, pending_id, kind)
@@ -167,6 +175,55 @@ class Quarantine:
             self.dir / f"{_check_id(batch.id)}.json",
             json.dumps(batch.model_dump(mode="json"), indent=2, default=str) + "\n",
         )
+
+    def expire(
+        self,
+        max_age_days: int = MAX_AGE_DAYS,
+        model_key: str | None = None,
+        now: datetime | None = None,
+    ) -> ExpireResult:
+        """Export batches older than `max_age_days` for a human, then remove them.
+
+        A batch is removed only after its export is safely written; exports are never
+        deleted by Aegis. Logs carry ids and counts, never records.
+        """
+        now = now or datetime.now(UTC)
+        export_dir = self.root / EXPIRED_DIR
+        result = ExpireResult(export_dir=str(export_dir))
+        for batch in self.list(model_key):
+            age = now - batch.created_at
+            if age <= timedelta(days=max_age_days):
+                continue
+            try:
+                ensure_gitignore(self.root, EXPIRED_DIR + "/")
+                atomic_write(
+                    export_dir / f"{_check_id(batch.id)}.json",
+                    json.dumps(batch.model_dump(mode="json"), indent=2, default=str) + "\n",
+                    mode=0o600,
+                )
+                self.remove(batch.id)
+            except OSError:
+                logging.getLogger("aegis_healer").warning(
+                    "could not expire quarantine batch %s", batch.id
+                )
+                result.failed.append(batch.id)
+                continue
+            result.expired.append(batch.id)
+            result.records += len(batch.records)
+            log_event(
+                "quarantine_expired",
+                logging.WARNING,
+                batch_id=batch.id,
+                model_key=batch.model_key,
+                count=len(batch.records),
+                age_days=age.days,
+            )
+        return result
+
+    def warn_if_large(self, model_key: str) -> None:
+        total = sum(len(b.records) for b in self.list(model_key))
+        if total >= SIZE_WARNING:
+            log_event("quarantine_size_warning", logging.WARNING, model_key=model_key, count=total)
 
     def rewrite(self, batch_id: str, records: list[dict[str, Any]]) -> None:
         """Replace a batch's records in place (same id), atomically."""
@@ -272,6 +329,7 @@ def replay(
     it with `apply_replay` once the released records are safe.
     """
     from aegis_healer.healer import Healer as _Healer
+    from aegis_healer.healer import check_unexpected
 
     key = key_of(model)
     if batch_id is not None:
@@ -280,6 +338,8 @@ def replay(
         batches = quarantine.list(key)
     mappings = healer.store.get_active(key)
     result = ReplayResult()
+    crashed: list[tuple[dict[str, Any], str]] = []
+    checked = 0
     for batch in batches:
         if batch.kind == "meaning":
             status = None if batch.pending_id is None else _fix_status(healer, batch.pending_id)
@@ -289,7 +349,9 @@ def replay(
             if status not in ("approved", "kept"):
                 result.still_blocked += len(batch.records)  # tied to an unresolved fix
                 continue
-        valid, failing = _Healer._split(batch.records, mappings, model)
+        valid, failing, broken = _Healer._split(batch.records, mappings, model)
+        crashed += broken
+        checked += len(batch.records)
         result.released += valid
         result.still_blocked += len(failing)
         if not failing:
@@ -297,6 +359,7 @@ def replay(
         elif valid:
             result.batches_reduced.append(batch.id)
             result.remaining[batch.id] = failing
+    check_unexpected(crashed, checked, key)  # aborts before any file changes
     if remove:  # change files only after every result is collected
         apply_replay(quarantine, result)
     return result

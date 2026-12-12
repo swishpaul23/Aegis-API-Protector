@@ -138,10 +138,10 @@ def test_history_and_rollback(env):
         ({"data": {"x": 1}}, ["--records-path", "nope"]),
     ],
 )
-def test_bad_payloads_exit2_without_traceback(env, payload, extra):
+def test_bad_payloads_exit3_without_traceback(env, payload, extra):
     env[1].update(payload=payload)
     r = run("check", "http://x", "--model", MODEL, *extra)
-    assert r.exit_code == 2, r.output
+    assert r.exit_code == 3, r.output
     assert "Traceback" not in r.output and "Could not read records" in r.output
 
 
@@ -211,7 +211,7 @@ def test_query_string_secrets_not_printed(env, monkeypatch):
 
     monkeypatch.setattr(check_mod, "fetch_json", boom)
     r = run("check", "http://x/api?api_key=SECRET", "--model", MODEL)
-    assert r.exit_code == 2 and "SECRET" not in r.output
+    assert r.exit_code == 3 and "SECRET" not in r.output
 
 
 def test_init_writes_into_new_folder_with_correct_hint(tmp_path, monkeypatch):
@@ -256,7 +256,7 @@ def _status_error(url, headers):
 def test_check_fetch_status_error_hides_query(env, monkeypatch):
     monkeypatch.setattr(check_mod, "fetch_json", _status_error)
     r = run("check", "http://x/api?api_key=SECRET123", "--model", MODEL)
-    assert r.exit_code == 2
+    assert r.exit_code == 3
     assert "SECRET123" not in r.output and "HTTP 403" in r.output
 
 
@@ -276,7 +276,7 @@ def test_fetch_other_error_shows_type_only(env, monkeypatch):
 
     monkeypatch.setattr(check_mod, "fetch_json", boom)
     r = run("check", "http://x/api?api_key=SECRET123", "--model", MODEL)
-    assert r.exit_code == 2 and "SECRET123" not in r.output and "ValueError" in r.output
+    assert r.exit_code == 3 and "SECRET123" not in r.output and "ValueError" in r.output
 
 
 def test_unmappable_reason_printed_once(env):
@@ -290,3 +290,21 @@ def test_unmappable_reason_printed_once(env):
     assert r.exit_code == 2, r.output
     assert r.output.count("REASON-XYZ") == 1
     assert "Cannot heal without changing your model" in r.output
+
+
+def test_cli_check_writes_aegis_log(env):
+    import json
+
+    store, _ = env
+    r = run("check", "http://x", "--model", MODEL)
+    assert r.exit_code == 0, r.output
+    lines = (store.root / "aegis.log").read_text().splitlines()
+    events = [json.loads(line)["event"] for line in lines]
+    assert "run_finished" in events
+
+
+def test_cli_no_log_file(env):
+    store, _ = env
+    r = run("--no-log-file", "check", "http://x", "--model", MODEL)
+    assert r.exit_code == 0, r.output
+    assert not (store.root / "aegis.log").exists()

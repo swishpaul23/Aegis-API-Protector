@@ -35,16 +35,19 @@ result.raise_for_status()
 ```bash
 aegis init   https://api.example.com/users --name User   # generate models.py from a live response
 aegis check  https://api.example.com/users --model models:User [--threshold 0.9] [-H "Authorization: Bearer ..."] [--privacy masked] [--max-llm-calls 10] [--no-meaning]
-aegis review [--approve ID] [--reject ID] [--keep ID]     # interactive by default
+aegis review [--approve ID] [--reject ID [--reason CODE] [--note TEXT]] [--keep ID] [--clear ID]
 aegis history models.User
 aegis rollback models.User 2
 aegis runs [--limit N]                                    # run log
-aegis replay --model models:User [--batch ID] [--out FILE] [--discard-dead]
+aegis replay --model models:User [--batch ID] [--out FILE] [--discard-dead] [--expire-days 30]
 aegis profile models.User                                 # learned baseline per field
 ```
 
-`aegis check` exits `0` (ok or healed), `1` (fix pending review) or `2` (failed), so it
-drops straight into CI.
+`aegis check` exits `0` (ok or healed), `1` (fix pending review), `2` (failed: records
+need a human) or `3` (run error: fetch failed, unreadable records, or a bug), so it drops
+straight into CI and you can page only on `3`.
+
+Every command takes `--no-log-file` (before the command name): see Logs.
 
 ## How it works
 
@@ -121,6 +124,15 @@ Pipeline host before its next run, and don't let both write mappings at the same
 
 - **CLI**: `aegis review` (interactive), or `aegis review --approve ID` / `--reject ID`
   (and `--keep ID` for meaning fixes, see Meaning drift).
+- **Rejections are remembered** until the drift changes shape. Give a reason with
+  `--reject ID --reason CODE [--note TEXT]`, or with one key after `r` in interactive review:
+  - `wrong-mapping` (and no reason): the agent may propose again, but not this mapping.
+  - `wont-heal`: no proposals for this drift; its records go straight to quarantine.
+  - `bad-data`, `unsure`: recorded only.
+
+  A suppressed run says `Suppressed by rejection #N` and still quarantines its records.
+  `aegis review --clear ID` lifts a rejection. Notes are stored in the (committed) pending
+  file: don't paste data values into them.
 - **Webhook**: get pinged when a fix goes pending (see Notifications). `AEGIS_WEBHOOK_URL`
   is read by the `aegis` CLI only; library and `Pipeline` users pass
   `Healer(on_pending=webhook_notifier(url))`.
@@ -252,9 +264,41 @@ under the same batch id.
 anything. With `--out FILE` (a new file; existing files are never overwritten) it writes the
 released records, de-duplicated, **then removes cleared batches and shrinks partial ones**.
 
-Quarantined records are kept until they are replayed: there is no automatic purge yet.
+Batches older than 30 days expire: each one is exported to `.aegis/quarantine-expired/`
+(gitignored: raw data) and only then removed, with a `quarantine_expired` log event. Aegis
+never deletes the exports: review them, then delete them. `Pipeline.run()` and `aegis replay`
+expire first (`Pipeline(quarantine_max_age_days=None)` / `--expire-days 0` to turn it off).
+New records merge into a batch for 24 hours, then start a new one, so each record expires
+about 30 days after it arrived. A model's quarantine reaching 10,000 records logs a
+`quarantine_size_warning`; nothing is dropped to make room.
+
+A record that crashes your model (an exception other than a validation error) is
+quarantined and the run goes on. If more than half of a run's records crash, the run stops
+(`UnexpectedErrorRate`, exit `3`): that is a bug, not drift.
+
 `aegis replay --model ... --discard-dead` deletes dead meaning batches; to discard everything,
 delete `.aegis/quarantine/`.
+
+## Logs
+
+The CLI writes one JSON object per line to stderr (stdout stays for command output) and to
+`.aegis/aegis.log` (gitignored, owner-only, rotated at 1 MB, 3 old files kept). Every line
+has `ts`, `level`, `event`, `msg` and a `run_id` shared by one run; events include
+`run_started`, `run_finished` (with tokens and estimated cost), `fix_suppressed`,
+`llm_retry`, `breaker_opened`, `quarantine_expired` and `run_aborted`. Only a fixed set of
+fields is ever written (ids, counts, signatures as short hashes, error types), so payload
+values and exception messages never reach a log. Set the level with `AEGIS_LOG_LEVEL`.
+
+As a library, Aegis only emits records on the `aegis_healer` logger; configure handlers
+yourself (`aegis_healer.logs.JsonFormatter` is available).
+
+## LLM retries
+
+Only the LLM call is retried, and only on timeouts, connection errors, HTTP 429 and 5xx:
+up to 4 attempts with jittered exponential backoff from 5 s (each wait at most 30 s, at most
+180 s per call; a `Retry-After` over 30 s fails the call at once). Other errors (bad request,
+auth) fail at once. After 3 calls in a row fail that way, a circuit breaker stops LLM calls
+for 60 s, then lets one probe through. Records the agent couldn't fix are quarantined.
 
 ## Notifications
 
@@ -289,7 +333,9 @@ the Healer can enforce the run budget. Pass it as `Healer(proposer=...)`.
   history/<model>/0001.json      every version, never edited
   pending/0001.json              fixes waiting for review
   quarantine/                    held-back records (gitignored)
+  quarantine-expired/            exports of expired batches (gitignored)
   runs.jsonl                     run log
+  aegis.log                      JSON logs (gitignored, rotated)
 ```
 
 Plain JSON, written atomically. Commit `.aegis/` to git and every mapping change becomes
@@ -327,6 +373,7 @@ running many workers.
 | Anthropic key | `ANTHROPIC_API_KEY` (the CLI also reads `.env`) |
 | Model | `AEGIS_MODEL` (default `claude-haiku-5-5`) |
 | Store folder | `AEGIS_DIR` / `--db` (default `.aegis`) |
+| Log level | `AEGIS_LOG_LEVEL` (default `INFO`) |
 
 Without an API key, Aegis runs in rules-only mode.
 

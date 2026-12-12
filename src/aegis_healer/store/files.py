@@ -20,7 +20,9 @@ from typing import Any, Literal
 from aegis_healer.store import (
     MappingVersion,
     PendingPatch,
+    Rejection,
     StalePatchError,
+    effective_rejection,
     merge,
     not_open,
 )
@@ -186,21 +188,45 @@ class FileStore:
             raise KeyError(f"no pending fix #{pending_id}")
         return PendingPatch.model_validate(self._read(path))
 
-    def list_pending(self, model_key: str | None = None) -> list[PendingPatch]:
+    def _all_pending(self) -> list[PendingPatch]:
         folder = self.root / "pending"
         if not folder.exists():
             return []
-        items = [
+        return [
             PendingPatch.model_validate(self._read(self._pending_path(n)))
             for n in sorted(self._numbered(folder))
         ]
+
+    def list_pending(self, model_key: str | None = None) -> list[PendingPatch]:
         return [
             i
-            for i in items
+            for i in self._all_pending()
             if i.status == "pending" and (model_key is None or i.model_key == model_key)
         ]
 
-    def resolve_pending(self, pending_id: int, approve: bool) -> int | None:
+    def list_rejected(self, model_key: str) -> list[PendingPatch]:
+        """Rejected fixes for this model whose rejection still applies (not cleared)."""
+        out = []
+        for item in self._all_pending():
+            rejection = effective_rejection(item)
+            if item.model_key == model_key and rejection and rejection.cleared_at is None:
+                out.append(item)
+        return out
+
+    def clear_rejection(self, pending_id: int) -> None:
+        """Lift a rejection: the fix stays rejected (audit) but no longer suppresses."""
+        item = self.get_pending(pending_id)
+        rejection = effective_rejection(item)
+        if rejection is None:
+            raise ValueError(f"fix #{pending_id} is not rejected")
+        if rejection.cleared_at is not None:
+            raise ValueError(f"the rejection of fix #{pending_id} is already cleared")
+        item.rejection = rejection.model_copy(update={"cleared_at": _now()})
+        self._write(self._pending_path(pending_id), item.model_dump(mode="json"))
+
+    def resolve_pending(
+        self, pending_id: int, approve: bool, rejection: Rejection | None = None
+    ) -> int | None:
         item = self.get_pending(pending_id)
         if item.status != "pending":
             raise ValueError(not_open(item))
@@ -213,6 +239,8 @@ class FileStore:
             merged = merge(self.get_active(item.model_key), item.patch.mappings)
             version = self.save_active(item.model_key, merged, f"approved fix #{pending_id}")
         item.status = "approved" if approve else "rejected"
+        if not approve:
+            item.rejection = rejection or Rejection(rejected_at=_now())
         self._write(self._pending_path(pending_id), item.model_dump(mode="json"))
         return version
 

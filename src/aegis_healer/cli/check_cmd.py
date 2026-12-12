@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Callable
 from typing import Annotated, cast, get_args
@@ -22,10 +23,23 @@ from aegis_healer.cli.common import (
     redact_url,
     safe,
 )
-from aegis_healer.healer import Healer
+from aegis_healer.healer import Healer, UnexpectedErrorRate
+from aegis_healer.logs import attach_file_log, log_event
 from aegis_healer.notify import PendingNotice, webhook_notifier
 
 EXIT = {"ok": 0, "healed": 0, "pending": 1, "failed": 2}
+EXIT_RUN_ERROR = 3  # Aegis could not run: fetch error, unreadable records, a bug
+
+
+def _abort(exc: BaseException) -> typer.Exit:
+    """Log a run error (type only: messages can embed values) and build exit code 3."""
+    log_event(
+        "run_aborted",
+        logging.ERROR,
+        exit_code=EXIT_RUN_ERROR,
+        error_type=type(exc).__name__,
+    )
+    return typer.Exit(EXIT_RUN_ERROR)
 
 
 PRIVACY_MODES = get_args(Privacy)
@@ -90,7 +104,10 @@ def check(
         ),
     ] = False,
 ) -> None:
-    """Check an API against your model. Exit 0 ok/healed, 1 pending review, 2 failed."""
+    """Check an API against your model.
+
+    Exit 0 ok/healed, 1 pending review, 2 failed, 3 run error.
+    """
     if privacy not in PRIVACY_MODES:
         raise typer.BadParameter(
             f"must be one of: {', '.join(PRIVACY_MODES)}", param_hint="--privacy"
@@ -105,7 +122,7 @@ def check(
         console.print(
             f"[red]Could not fetch {safe(redact_url(url))}:[/red] {safe(fetch_error_text(exc))}"
         )
-        raise typer.Exit(2) from exc
+        raise _abort(exc) from exc
 
     healer = build_healer(
         threshold,
@@ -116,13 +133,22 @@ def check(
         on_pending=_env_notifier(),
         meaning=False if no_meaning else None,
     )
+    root = getattr(healer.store, "root", None)
+    if root is not None and not dry_run:
+        attach_file_log(root)
     if healer.proposer is None:
         console.print("[dim]Agent disabled (no ANTHROPIC_API_KEY): rules only.[/dim]")
     try:
         result = healer.validate(payload, target, records_path=records_path)
+    except UnexpectedErrorRate as exc:
+        console.print(f"[red]✗ Run aborted: {safe(exc)}.[/red] Check your model's validators.")
+        raise _abort(exc) from exc
     except (KeyError, TypeError, ValueError) as exc:
         console.print(f"[red]✗ Could not read records:[/red] {safe(error_text(exc))}")
-        raise typer.Exit(2) from exc
+        raise _abort(exc) from exc
+    except Exception as exc:  # a bug: report the type only, never the message
+        console.print(f"[red]✗ Run failed ({type(exc).__name__}).[/red]")
+        raise _abort(exc) from exc
 
     if result.findings and result.applied:
         # The schema half of a mixed run was saved: say so before the meaning findings.

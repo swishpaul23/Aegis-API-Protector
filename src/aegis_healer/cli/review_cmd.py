@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated
 
 import typer
@@ -18,7 +19,7 @@ from aegis_healer.cli.common import (
 )
 from aegis_healer.meaning.resolve import keep_data
 from aegis_healer.quarantine import Quarantine
-from aegis_healer.store import PendingPatch, StalePatchError
+from aegis_healer.store import REJECT_REASONS, PendingPatch, Rejection, StalePatchError
 from aegis_healer.store.files import FileStore
 
 DbOpt = Annotated[str | None, typer.Option(help="Store folder (default .aegis)")]
@@ -58,9 +59,19 @@ def _replay_hint(store: FileStore, pending_id: int) -> None:
     )
 
 
-def _resolve(store: FileStore, pending_id: int, approve: bool, exit_on_error: bool = True) -> bool:
+REASON_PROMPT = "Why? 1 wrong mapping  2 won't heal  3 bad data  4 unsure  [Enter] skip"
+_REASON_KEYS = dict(zip("1234", REJECT_REASONS, strict=True))
+
+
+def _resolve(
+    store: FileStore,
+    pending_id: int,
+    approve: bool,
+    exit_on_error: bool = True,
+    rejection: Rejection | None = None,
+) -> bool:
     try:
-        version = store.resolve_pending(pending_id, approve)
+        version = store.resolve_pending(pending_id, approve, rejection)
     except StalePatchError as exc:
         console.print(f"[red]✗ Fix #{pending_id} is {exc}[/red]")
         if exit_on_error:
@@ -75,8 +86,30 @@ def _resolve(store: FileStore, pending_id: int, approve: bool, exit_on_error: bo
         console.print(f"[green]✓ Approved fix #{pending_id} → mappings v{version}[/green]")
         _replay_hint(store, pending_id)
     else:
-        console.print(f"Rejected fix #{pending_id}")
+        reason = rejection.reason if rejection else "unspecified"
+        console.print(f"Rejected fix #{pending_id} ({reason})")
     return True
+
+
+def _ask_reason() -> Rejection:
+    while True:
+        key = typer.prompt(REASON_PROMPT, default="", show_default=False).strip()
+        if not key:
+            return Rejection(rejected_at=datetime.now(UTC))
+        if key in _REASON_KEYS:
+            return Rejection(reason=_REASON_KEYS[key], rejected_at=datetime.now(UTC))
+        console.print("Type 1, 2, 3, 4 or press Enter.")
+
+
+def _clear(store: FileStore, pending_id: int) -> None:
+    try:
+        store.clear_rejection(pending_id)
+    except (KeyError, ValueError) as exc:  # messages are value-free
+        console.print(f"[red]✗ {safe(error_text(exc))}[/red]")
+        raise typer.Exit(1) from exc
+    console.print(
+        f"[green]✓ Cleared rejection of fix #{pending_id}[/green]: it can be proposed again"
+    )
 
 
 def _keep(store: FileStore, pending_id: int, exit_on_error: bool = True) -> bool:
@@ -111,15 +144,41 @@ def review(
     keep: Annotated[
         int | None, typer.Option("--keep", help="Keep the data of this meaning fix (new baseline)")
     ] = None,
+    reason: Annotated[
+        str | None,
+        typer.Option(help=f"With --reject: {', '.join(REJECT_REASONS)}"),
+    ] = None,
+    note: Annotated[
+        str | None,
+        typer.Option(
+            help="With --reject: why it was rejected. Do not paste data values: "
+            "pending files are committed."
+        ),
+    ] = None,
+    clear: Annotated[
+        int | None, typer.Option("--clear", help="Lift the rejection of this fix id")
+    ] = None,
     db: DbOpt = None,
 ) -> None:
-    """Review pending fixes interactively, or approve/reject/keep one by id."""
+    """Review pending fixes interactively, or approve/reject/keep/clear one by id."""
+    if (reason is not None or note is not None) and reject is None:
+        raise typer.BadParameter("--reason and --note need --reject", param_hint="--reason")
+    if reason is not None and reason not in REJECT_REASONS:
+        raise typer.BadParameter(
+            f"must be one of: {', '.join(REJECT_REASONS)}", param_hint="--reason"
+        )
     store = get_store(db)
+    if clear is not None:
+        _clear(store, clear)
+        return
     if approve is not None or reject is not None or keep is not None:
         if approve is not None:
             _resolve(store, approve, True)
         if reject is not None:
-            _resolve(store, reject, False)
+            rejection = Rejection(
+                reason=reason or "unspecified", note=note or "", rejected_at=datetime.now(UTC)
+            )
+            _resolve(store, reject, False, rejection=rejection)
         if keep is not None:
             _keep(store, keep)
         return
@@ -142,7 +201,7 @@ def review(
             elif item.kind == "meaning" and choice in ("k", "keep"):
                 _keep(store, item.id, exit_on_error=False)
             elif choice in ("r", "reject"):
-                _resolve(store, item.id, False, exit_on_error=False)
+                _resolve(store, item.id, False, exit_on_error=False, rejection=_ask_reason())
             elif choice not in ("s", "skip"):
                 console.print(f"Type {allowed}.")
                 continue

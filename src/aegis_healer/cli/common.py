@@ -17,6 +17,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
+from aegis_healer.logs import attach_file_log
 from aegis_healer.store.files import FileStore
 from aegis_healer.types import FieldMapping, MeaningFinding
 
@@ -130,7 +131,9 @@ def fetch_json(
 
 
 def get_store(db: str | None) -> FileStore:
-    return FileStore(db or os.environ.get("AEGIS_DIR", ".aegis"))
+    store = FileStore(db or os.environ.get("AEGIS_DIR", ".aegis"))
+    attach_file_log(store.root)
+    return store
 
 
 def describe(m: FieldMapping) -> str:
