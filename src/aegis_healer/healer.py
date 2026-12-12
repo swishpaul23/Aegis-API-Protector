@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from aegis_healer.agent import AgentError, BudgetExceeded, ProposalRequest, Proposer, Usage
 from aegis_healer.agent.privacy import Privacy, has_data_like_segment, mask_path, prepare_samples
 from aegis_healer.detect import detect_drift, soft_missing
-from aegis_healer.logs import current_run_id, log_event, run_context
+from aegis_healer.logs import current_run_id, log_event, run_context, sig_hash
 from aegis_healer.mapping import apply_mappings
 from aegis_healer.matcher import match
 from aegis_healer.meaning.config import MeaningConfig, load_config
@@ -22,7 +22,7 @@ from aegis_healer.notify import PendingNotice
 from aegis_healer.paths import flatten, get_path, model_key, model_paths
 from aegis_healer.quarantine import Quarantine
 from aegis_healer.runlog import RunRecord, append_run, run_message
-from aegis_healer.store import MappingStore, default_store, merge
+from aegis_healer.store import MappingStore, default_store, effective_rejection, merge
 from aegis_healer.types import (
     DriftReport,
     FieldMapping,
@@ -251,6 +251,31 @@ class Healer:
         # Pending files are committed to git: never store data-like keys, whatever the mode.
         safe_report = mask_report(report) if report is not None else report
         return self.store.add_pending(key, proposed, safe_report), True
+
+    def _rejections_for(self, key: str, report: DriftReport) -> list[tuple[int, str, frozenset]]:
+        """(fix id, reason, agent-mapping signature) of rejections that apply to this drift.
+
+        A rejection applies while the drift signature is the one the rejected fix was
+        proposed for; bad-data and unsure are kept for audit only.
+        """
+        lister = getattr(self.store, "list_rejected", None)
+        if lister is None:
+            return []
+        try:
+            items = lister(key)
+        except (OSError, ValueError):
+            return []
+        sig = _signature(mask_report(report))
+        out = []
+        for item in items:
+            rejection = effective_rejection(item)
+            if rejection is None or rejection.reason in ("bad-data", "unsure"):
+                continue
+            if item.report is None or _signature(item.report) != sig:
+                continue
+            agent = [m for m in item.patch.mappings if m.origin == "agent"]
+            out.append((item.id, rejection.reason, _mapping_sig(agent)))
+        return out
 
     def _reusable_pending(
         self,
@@ -693,6 +718,25 @@ class Healer:
             if det.unresolved and self.proposer is None:
                 no_agent += det.unresolved
             elif det.unresolved:
+                rejections = self._rejections_for(key, report)
+                wont = next((r for r in rejections if r[1] == "wont-heal"), None)
+                if wont is not None:
+                    log_event(
+                        "fix_suppressed",
+                        model_key=key,
+                        rejection_id=wont[0],
+                        reason_code=wont[1],
+                        signature=sig_hash(_signature(mask_report(report))),
+                    )
+                    return HealResult(
+                        usage=usage,
+                        status="failed",
+                        records=valid,
+                        failed_records=len(failing),
+                        report=report,
+                        message=f"Suppressed by rejection #{wont[0]} (wont-heal).",
+                    )
+                blocked = [(rid, sig) for rid, reason, sig in rejections if reason != "wont-heal"]
                 used = {s for m in det.resolved for s in m.sources}
                 first = flatten(samples[0])
                 request = ProposalRequest(
@@ -715,7 +759,24 @@ class Healer:
                     current: list[FieldMapping] = current,
                     det_resolved: list[FieldMapping] = det.resolved,
                     raw_samples: list[dict[str, Any]] = raw_samples,
+                    blocked: list[tuple[int, frozenset]] = blocked,
                 ) -> PatchCheck:
+                    proposal = _mapping_sig(_rebase(p.mappings, current))
+                    for rid, rejected in blocked:
+                        if rejected and proposal == rejected:
+                            log_event(
+                                "fix_suppressed",
+                                model_key=key,
+                                rejection_id=rid,
+                                reason_code="wrong-mapping",
+                            )
+                            return PatchCheck(
+                                ok=False,
+                                errors=[
+                                    f"mapping rejected by a reviewer (fix #{rid}); "
+                                    "propose a different one"
+                                ],
+                            )
                     added = _rebase(det_resolved + p.mappings, current)
                     return validate_patch(
                         merge(current, added),

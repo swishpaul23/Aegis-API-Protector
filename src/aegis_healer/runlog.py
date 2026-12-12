@@ -74,6 +74,8 @@ def run_message(status: str, message: str, privacy: Privacy) -> str:
         return "pending_review"
     if status != "failed":
         return ""
+    if message.startswith("Suppressed by rejection"):
+        return "suppressed"
     if message.startswith("Agent could not produce a valid fix"):
         return "budget_exhausted" if "budget" in message.lower() else "agent_error"
     for prefix, code in _FAILED_CODES:
