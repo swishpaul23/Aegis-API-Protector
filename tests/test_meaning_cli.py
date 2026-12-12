@@ -169,7 +169,7 @@ def test_apply_not_offered_without_suggestion(env):
 def test_review_reject_meaning_fix(env):
     store, state = env
     make_scale_drift(state)
-    r = run("review", input="r\n")
+    r = run("review", input="r\n\n")
     assert r.exit_code == 0, r.output
     assert store.get_pending(1).status == "rejected"
 
