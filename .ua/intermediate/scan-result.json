@@ -1,0 +1,1125 @@
+{
+  "name": "aegis-healer",
+  "description": "Detects API schema drift and repairs it with rules first, a LangGraph agent second.",
+  "languages": [
+    "json",
+    "markdown",
+    "patch",
+    "python",
+    "toml",
+    "yaml"
+  ],
+  "frameworks": [
+    "Pydantic",
+    "pytest",
+    "LangGraph",
+    "GitHub Actions"
+  ],
+  "files": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "language": "yaml",
+      "sizeLines": 26,
+      "fileCategory": "infra"
+    },
+    {
+      "path": ".ua/config.json",
+      "language": "json",
+      "sizeLines": 1,
+      "fileCategory": "config"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "language": "markdown",
+      "sizeLines": 18,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "README.md",
+      "language": "markdown",
+      "sizeLines": 363,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-19-aegis-healer.md",
+      "language": "markdown",
+      "sizeLines": 468,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-20-hitl-pipeline.md",
+      "language": "markdown",
+      "sizeLines": 212,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-20-meaning-drift.md",
+      "language": "markdown",
+      "sizeLines": 130,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-11-21-real-api-eval.md",
+      "language": "markdown",
+      "sizeLines": 179,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-11-21-real-api-eval-design.md",
+      "language": "markdown",
+      "sizeLines": 119,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "evals/__init__.py",
+      "language": "python",
+      "sizeLines": 0,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/LABELING.md",
+      "language": "markdown",
+      "sizeLines": 31,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "evals/real_api/README.md",
+      "language": "markdown",
+      "sizeLines": 163,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "evals/real_api/REVIEW.md",
+      "language": "markdown",
+      "sizeLines": 84,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "evals/real_api/__init__.py",
+      "language": "python",
+      "sizeLines": 0,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/__main__.py",
+      "language": "python",
+      "sizeLines": 344,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/cases.py",
+      "language": "python",
+      "sizeLines": 60,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/labels_claude.py",
+      "language": "python",
+      "sizeLines": 136,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/miner/__init__.py",
+      "language": "python",
+      "sizeLines": 1,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/miner/candidates.py",
+      "language": "python",
+      "sizeLines": 263,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/miner/diff.py",
+      "language": "python",
+      "sizeLines": 23,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/miner/sources.py",
+      "language": "python",
+      "sizeLines": 241,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/miner/specs.py",
+      "language": "python",
+      "sizeLines": 138,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/payloads.py",
+      "language": "python",
+      "sizeLines": 162,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/report.py",
+      "language": "python",
+      "sizeLines": 227,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/results/2026-11-22-dev-1/2026-11-22.json",
+      "language": "json",
+      "sizeLines": 206,
+      "fileCategory": "config"
+    },
+    {
+      "path": "evals/real_api/results/2026-11-22-dev-1/2026-11-22.md",
+      "language": "markdown",
+      "sizeLines": 89,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "evals/real_api/results/2026-11-22-dev-1/raw-rules.json",
+      "language": "json",
+      "sizeLines": 203,
+      "fileCategory": "config"
+    },
+    {
+      "path": "evals/real_api/results/2026-11-22-test-1/2026-11-22.json",
+      "language": "json",
+      "sizeLines": 348,
+      "fileCategory": "config"
+    },
+    {
+      "path": "evals/real_api/results/2026-11-22-test-1/2026-11-22.md",
+      "language": "markdown",
+      "sizeLines": 107,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "evals/real_api/results/2026-11-22-test-1/raw-agent.json",
+      "language": "json",
+      "sizeLines": 588,
+      "fileCategory": "config"
+    },
+    {
+      "path": "evals/real_api/results/2026-11-22-test-1/raw-rules.json",
+      "language": "json",
+      "sizeLines": 588,
+      "fileCategory": "config"
+    },
+    {
+      "path": "evals/real_api/review.py",
+      "language": "python",
+      "sizeLines": 274,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/runner.py",
+      "language": "python",
+      "sizeLines": 120,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/scoring.py",
+      "language": "python",
+      "sizeLines": 77,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/tests/__init__.py",
+      "language": "python",
+      "sizeLines": 0,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/tests/fixtures/spec_new.json",
+      "language": "json",
+      "sizeLines": 42,
+      "fileCategory": "config"
+    },
+    {
+      "path": "evals/real_api/tests/fixtures/spec_old.json",
+      "language": "json",
+      "sizeLines": 43,
+      "fileCategory": "config"
+    },
+    {
+      "path": "evals/real_api/tests/seed_cases.py",
+      "language": "python",
+      "sizeLines": 38,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/tests/test_cases.py",
+      "language": "python",
+      "sizeLines": 50,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/tests/test_cli.py",
+      "language": "python",
+      "sizeLines": 501,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/tests/test_e2e.py",
+      "language": "python",
+      "sizeLines": 206,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/tests/test_miner.py",
+      "language": "python",
+      "sizeLines": 367,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/tests/test_payloads.py",
+      "language": "python",
+      "sizeLines": 186,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/tests/test_report.py",
+      "language": "python",
+      "sizeLines": 187,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/tests/test_review.py",
+      "language": "python",
+      "sizeLines": 379,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/tests/test_runner.py",
+      "language": "python",
+      "sizeLines": 210,
+      "fileCategory": "code"
+    },
+    {
+      "path": "evals/real_api/tests/test_scoring.py",
+      "language": "python",
+      "sizeLines": 108,
+      "fileCategory": "code"
+    },
+    {
+      "path": "examples/demo/README.md",
+      "language": "markdown",
+      "sizeLines": 40,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "examples/demo/models.py",
+      "language": "python",
+      "sizeLines": 21,
+      "fileCategory": "code"
+    },
+    {
+      "path": "examples/demo/v1.json",
+      "language": "json",
+      "sizeLines": 8,
+      "fileCategory": "config"
+    },
+    {
+      "path": "examples/demo/v2.json",
+      "language": "json",
+      "sizeLines": 10,
+      "fileCategory": "config"
+    },
+    {
+      "path": "examples/github-actions/README.md",
+      "language": "markdown",
+      "sizeLines": 93,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "examples/github-actions/aegis-drift.yml",
+      "language": "yaml",
+      "sizeLines": 172,
+      "fileCategory": "config"
+    },
+    {
+      "path": "examples/github-actions/list_pending.py",
+      "language": "python",
+      "sizeLines": 26,
+      "fileCategory": "code"
+    },
+    {
+      "path": "examples/meaning/README.md",
+      "language": "markdown",
+      "sizeLines": 48,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "examples/meaning/models.py",
+      "language": "python",
+      "sizeLines": 10,
+      "fileCategory": "code"
+    },
+    {
+      "path": "examples/meaning/payments_v1.json",
+      "language": "json",
+      "sizeLines": 152,
+      "fileCategory": "config"
+    },
+    {
+      "path": "examples/meaning/payments_v2.json",
+      "language": "json",
+      "sizeLines": 152,
+      "fileCategory": "config"
+    },
+    {
+      "path": "examples/pipeline/README.md",
+      "language": "markdown",
+      "sizeLines": 63,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "examples/pipeline/run_pipeline.py",
+      "language": "python",
+      "sizeLines": 51,
+      "fileCategory": "code"
+    },
+    {
+      "path": "pyproject.toml",
+      "language": "toml",
+      "sizeLines": 63,
+      "fileCategory": "config"
+    },
+    {
+      "path": "readme-results.patch",
+      "language": "patch",
+      "sizeLines": 43,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/__init__.py",
+      "language": "python",
+      "sizeLines": 18,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/agent/__init__.py",
+      "language": "python",
+      "sizeLines": 81,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/agent/graph.py",
+      "language": "python",
+      "sizeLines": 137,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/agent/privacy.py",
+      "language": "python",
+      "sizeLines": 120,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/agent/prompts.py",
+      "language": "python",
+      "sizeLines": 88,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/cli/__init__.py",
+      "language": "python",
+      "sizeLines": 44,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/cli/check_cmd.py",
+      "language": "python",
+      "sizeLines": 171,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/cli/common.py",
+      "language": "python",
+      "sizeLines": 175,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/cli/init_cmd.py",
+      "language": "python",
+      "sizeLines": 63,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/cli/profile_cmd.py",
+      "language": "python",
+      "sizeLines": 56,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/cli/replay_cmd.py",
+      "language": "python",
+      "sizeLines": 113,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/cli/review_cmd.py",
+      "language": "python",
+      "sizeLines": 184,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/cli/runs_cmd.py",
+      "language": "python",
+      "sizeLines": 38,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/codegen.py",
+      "language": "python",
+      "sizeLines": 175,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/detect.py",
+      "language": "python",
+      "sizeLines": 71,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/healer.py",
+      "language": "python",
+      "sizeLines": 797,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/mapping.py",
+      "language": "python",
+      "sizeLines": 149,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/matcher.py",
+      "language": "python",
+      "sizeLines": 96,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/meaning/__init__.py",
+      "language": "python",
+      "sizeLines": 1,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/meaning/config.py",
+      "language": "python",
+      "sizeLines": 47,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/meaning/detect.py",
+      "language": "python",
+      "sizeLines": 143,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/meaning/profile.py",
+      "language": "python",
+      "sizeLines": 187,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/meaning/resolve.py",
+      "language": "python",
+      "sizeLines": 25,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/notify.py",
+      "language": "python",
+      "sizeLines": 76,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/paths.py",
+      "language": "python",
+      "sizeLines": 118,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/pipeline.py",
+      "language": "python",
+      "sizeLines": 83,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/quarantine.py",
+      "language": "python",
+      "sizeLines": 302,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/runlog.py",
+      "language": "python",
+      "sizeLines": 81,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/store/__init__.py",
+      "language": "python",
+      "sizeLines": 89,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/store/files.py",
+      "language": "python",
+      "sizeLines": 238,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/types.py",
+      "language": "python",
+      "sizeLines": 117,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/aegis_healer/validate.py",
+      "language": "python",
+      "sizeLines": 90,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/conftest.py",
+      "language": "python",
+      "sizeLines": 13,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/fakes.py",
+      "language": "python",
+      "sizeLines": 56,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/fixtures/__init__.py",
+      "language": "python",
+      "sizeLines": 0,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/fixtures/models.py",
+      "language": "python",
+      "sizeLines": 35,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/fixtures/payloads.py",
+      "language": "python",
+      "sizeLines": 32,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_agent.py",
+      "language": "python",
+      "sizeLines": 111,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_cli.py",
+      "language": "python",
+      "sizeLines": 292,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_codegen.py",
+      "language": "python",
+      "sizeLines": 138,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_detect.py",
+      "language": "python",
+      "sizeLines": 25,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_healer.py",
+      "language": "python",
+      "sizeLines": 266,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_list_pending.py",
+      "language": "python",
+      "sizeLines": 130,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_mapping.py",
+      "language": "python",
+      "sizeLines": 64,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_matcher.py",
+      "language": "python",
+      "sizeLines": 149,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_meaning_cli.py",
+      "language": "python",
+      "sizeLines": 281,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_meaning_config.py",
+      "language": "python",
+      "sizeLines": 62,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_meaning_detect.py",
+      "language": "python",
+      "sizeLines": 210,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_meaning_healer.py",
+      "language": "python",
+      "sizeLines": 519,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_meaning_profile.py",
+      "language": "python",
+      "sizeLines": 230,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_meaning_store.py",
+      "language": "python",
+      "sizeLines": 249,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_notify.py",
+      "language": "python",
+      "sizeLines": 234,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_paths.py",
+      "language": "python",
+      "sizeLines": 46,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_pipeline.py",
+      "language": "python",
+      "sizeLines": 176,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_privacy.py",
+      "language": "python",
+      "sizeLines": 246,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_quarantine.py",
+      "language": "python",
+      "sizeLines": 441,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_runlog.py",
+      "language": "python",
+      "sizeLines": 173,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_scale.py",
+      "language": "python",
+      "sizeLines": 110,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_store.py",
+      "language": "python",
+      "sizeLines": 84,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_usage.py",
+      "language": "python",
+      "sizeLines": 149,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/test_validate.py",
+      "language": "python",
+      "sizeLines": 38,
+      "fileCategory": "code"
+    }
+  ],
+  "totalFiles": 123,
+  "filteredByIgnore": 0,
+  "estimatedComplexity": "moderate",
+  "importMap": {
+    ".github/workflows/ci.yml": [],
+    ".ua/config.json": [],
+    "CHANGELOG.md": [],
+    "README.md": [],
+    "docs/superpowers/plans/2026-11-19-aegis-healer.md": [],
+    "docs/superpowers/plans/2026-11-20-hitl-pipeline.md": [],
+    "docs/superpowers/plans/2026-11-20-meaning-drift.md": [],
+    "docs/superpowers/plans/2026-11-21-real-api-eval.md": [],
+    "docs/superpowers/specs/2026-11-21-real-api-eval-design.md": [],
+    "evals/__init__.py": [],
+    "evals/real_api/LABELING.md": [],
+    "evals/real_api/README.md": [],
+    "evals/real_api/REVIEW.md": [],
+    "evals/real_api/__init__.py": [],
+    "evals/real_api/__main__.py": [
+      "evals/real_api/__init__.py",
+      "evals/real_api/cases.py",
+      "evals/real_api/miner/candidates.py",
+      "evals/real_api/miner/sources.py",
+      "evals/real_api/miner/specs.py",
+      "evals/real_api/report.py",
+      "evals/real_api/review.py",
+      "evals/real_api/runner.py"
+    ],
+    "evals/real_api/cases.py": [],
+    "evals/real_api/labels_claude.py": [],
+    "evals/real_api/miner/__init__.py": [],
+    "evals/real_api/miner/candidates.py": [
+      "evals/real_api/cases.py",
+      "evals/real_api/miner/diff.py",
+      "evals/real_api/miner/sources.py",
+      "evals/real_api/miner/specs.py"
+    ],
+    "evals/real_api/miner/diff.py": [
+      "evals/real_api/cases.py"
+    ],
+    "evals/real_api/miner/sources.py": [],
+    "evals/real_api/miner/specs.py": [
+      "evals/real_api/cases.py"
+    ],
+    "evals/real_api/payloads.py": [
+      "evals/real_api/cases.py"
+    ],
+    "evals/real_api/report.py": [
+      "evals/real_api/cases.py",
+      "evals/real_api/runner.py",
+      "evals/real_api/scoring.py"
+    ],
+    "evals/real_api/results/2026-11-22-dev-1/2026-11-22.json": [],
+    "evals/real_api/results/2026-11-22-dev-1/2026-11-22.md": [],
+    "evals/real_api/results/2026-11-22-dev-1/raw-rules.json": [],
+    "evals/real_api/results/2026-11-22-test-1/2026-11-22.json": [],
+    "evals/real_api/results/2026-11-22-test-1/2026-11-22.md": [],
+    "evals/real_api/results/2026-11-22-test-1/raw-agent.json": [],
+    "evals/real_api/results/2026-11-22-test-1/raw-rules.json": [],
+    "evals/real_api/review.py": [
+      "evals/real_api/cases.py",
+      "evals/real_api/payloads.py"
+    ],
+    "evals/real_api/runner.py": [
+      "evals/real_api/cases.py",
+      "evals/real_api/payloads.py",
+      "evals/real_api/scoring.py"
+    ],
+    "evals/real_api/scoring.py": [
+      "evals/real_api/cases.py"
+    ],
+    "evals/real_api/tests/__init__.py": [],
+    "evals/real_api/tests/fixtures/spec_new.json": [],
+    "evals/real_api/tests/fixtures/spec_old.json": [],
+    "evals/real_api/tests/seed_cases.py": [
+      "evals/real_api/cases.py"
+    ],
+    "evals/real_api/tests/test_cases.py": [
+      "evals/real_api/cases.py"
+    ],
+    "evals/real_api/tests/test_cli.py": [
+      "evals/real_api/__init__.py",
+      "evals/real_api/__main__.py",
+      "evals/real_api/cases.py",
+      "evals/real_api/miner/sources.py",
+      "evals/real_api/runner.py",
+      "evals/real_api/tests/seed_cases.py"
+    ],
+    "evals/real_api/tests/test_e2e.py": [
+      "evals/real_api/__init__.py",
+      "evals/real_api/__main__.py",
+      "evals/real_api/cases.py",
+      "evals/real_api/miner/sources.py",
+      "evals/real_api/runner.py"
+    ],
+    "evals/real_api/tests/test_miner.py": [
+      "evals/real_api/cases.py",
+      "evals/real_api/miner/candidates.py",
+      "evals/real_api/miner/diff.py",
+      "evals/real_api/miner/sources.py",
+      "evals/real_api/miner/specs.py",
+      "evals/real_api/payloads.py"
+    ],
+    "evals/real_api/tests/test_payloads.py": [
+      "evals/real_api/cases.py",
+      "evals/real_api/payloads.py"
+    ],
+    "evals/real_api/tests/test_report.py": [
+      "evals/real_api/cases.py",
+      "evals/real_api/report.py"
+    ],
+    "evals/real_api/tests/test_review.py": [
+      "evals/real_api/cases.py",
+      "evals/real_api/review.py"
+    ],
+    "evals/real_api/tests/test_runner.py": [
+      "evals/real_api/__init__.py",
+      "evals/real_api/cases.py",
+      "evals/real_api/runner.py",
+      "evals/real_api/tests/seed_cases.py"
+    ],
+    "evals/real_api/tests/test_scoring.py": [
+      "evals/real_api/cases.py",
+      "evals/real_api/scoring.py"
+    ],
+    "examples/demo/README.md": [],
+    "examples/demo/models.py": [],
+    "examples/demo/v1.json": [],
+    "examples/demo/v2.json": [],
+    "examples/github-actions/README.md": [],
+    "examples/github-actions/aegis-drift.yml": [],
+    "examples/github-actions/list_pending.py": [],
+    "examples/meaning/README.md": [],
+    "examples/meaning/models.py": [],
+    "examples/meaning/payments_v1.json": [],
+    "examples/meaning/payments_v2.json": [],
+    "examples/pipeline/README.md": [],
+    "examples/pipeline/run_pipeline.py": [],
+    "pyproject.toml": [],
+    "readme-results.patch": [],
+    "src/aegis_healer/__init__.py": [
+      "src/aegis_healer/healer.py",
+      "src/aegis_healer/pipeline.py",
+      "src/aegis_healer/types.py"
+    ],
+    "src/aegis_healer/agent/__init__.py": [
+      "src/aegis_healer/types.py"
+    ],
+    "src/aegis_healer/agent/graph.py": [
+      "src/aegis_healer/agent/__init__.py",
+      "src/aegis_healer/agent/prompts.py",
+      "src/aegis_healer/types.py"
+    ],
+    "src/aegis_healer/agent/privacy.py": [],
+    "src/aegis_healer/agent/prompts.py": [
+      "src/aegis_healer/agent/__init__.py"
+    ],
+    "src/aegis_healer/cli/__init__.py": [
+      "src/aegis_healer/cli/check_cmd.py",
+      "src/aegis_healer/cli/init_cmd.py",
+      "src/aegis_healer/cli/profile_cmd.py",
+      "src/aegis_healer/cli/replay_cmd.py",
+      "src/aegis_healer/cli/review_cmd.py",
+      "src/aegis_healer/cli/runs_cmd.py"
+    ],
+    "src/aegis_healer/cli/check_cmd.py": [
+      "src/aegis_healer/agent/privacy.py",
+      "src/aegis_healer/cli/common.py",
+      "src/aegis_healer/healer.py",
+      "src/aegis_healer/notify.py"
+    ],
+    "src/aegis_healer/cli/common.py": [
+      "src/aegis_healer/store/files.py",
+      "src/aegis_healer/types.py"
+    ],
+    "src/aegis_healer/cli/init_cmd.py": [
+      "src/aegis_healer/cli/common.py",
+      "src/aegis_healer/codegen.py",
+      "src/aegis_healer/paths.py"
+    ],
+    "src/aegis_healer/cli/profile_cmd.py": [
+      "src/aegis_healer/cli/common.py",
+      "src/aegis_healer/meaning/profile.py"
+    ],
+    "src/aegis_healer/cli/replay_cmd.py": [
+      "src/aegis_healer/cli/common.py",
+      "src/aegis_healer/healer.py",
+      "src/aegis_healer/paths.py",
+      "src/aegis_healer/quarantine.py"
+    ],
+    "src/aegis_healer/cli/review_cmd.py": [
+      "src/aegis_healer/cli/common.py",
+      "src/aegis_healer/meaning/resolve.py",
+      "src/aegis_healer/quarantine.py",
+      "src/aegis_healer/store/__init__.py",
+      "src/aegis_healer/store/files.py"
+    ],
+    "src/aegis_healer/cli/runs_cmd.py": [
+      "src/aegis_healer/cli/common.py",
+      "src/aegis_healer/runlog.py"
+    ],
+    "src/aegis_healer/codegen.py": [],
+    "src/aegis_healer/detect.py": [
+      "src/aegis_healer/paths.py",
+      "src/aegis_healer/types.py"
+    ],
+    "src/aegis_healer/healer.py": [
+      "src/aegis_healer/agent/__init__.py",
+      "src/aegis_healer/agent/privacy.py",
+      "src/aegis_healer/detect.py",
+      "src/aegis_healer/mapping.py",
+      "src/aegis_healer/matcher.py",
+      "src/aegis_healer/meaning/config.py",
+      "src/aegis_healer/meaning/detect.py",
+      "src/aegis_healer/meaning/profile.py",
+      "src/aegis_healer/notify.py",
+      "src/aegis_healer/paths.py",
+      "src/aegis_healer/quarantine.py",
+      "src/aegis_healer/runlog.py",
+      "src/aegis_healer/store/__init__.py",
+      "src/aegis_healer/types.py",
+      "src/aegis_healer/validate.py"
+    ],
+    "src/aegis_healer/mapping.py": [
+      "src/aegis_healer/paths.py",
+      "src/aegis_healer/types.py"
+    ],
+    "src/aegis_healer/matcher.py": [
+      "src/aegis_healer/mapping.py",
+      "src/aegis_healer/paths.py",
+      "src/aegis_healer/types.py"
+    ],
+    "src/aegis_healer/meaning/__init__.py": [],
+    "src/aegis_healer/meaning/config.py": [],
+    "src/aegis_healer/meaning/detect.py": [
+      "src/aegis_healer/meaning/profile.py",
+      "src/aegis_healer/paths.py",
+      "src/aegis_healer/types.py"
+    ],
+    "src/aegis_healer/meaning/profile.py": [
+      "src/aegis_healer/paths.py",
+      "src/aegis_healer/quarantine.py",
+      "src/aegis_healer/store/files.py"
+    ],
+    "src/aegis_healer/meaning/resolve.py": [
+      "src/aegis_healer/meaning/profile.py",
+      "src/aegis_healer/store/__init__.py",
+      "src/aegis_healer/store/files.py"
+    ],
+    "src/aegis_healer/notify.py": [],
+    "src/aegis_healer/paths.py": [],
+    "src/aegis_healer/pipeline.py": [
+      "src/aegis_healer/healer.py",
+      "src/aegis_healer/paths.py",
+      "src/aegis_healer/quarantine.py"
+    ],
+    "src/aegis_healer/quarantine.py": [
+      "src/aegis_healer/paths.py"
+    ],
+    "src/aegis_healer/runlog.py": [
+      "src/aegis_healer/agent/__init__.py",
+      "src/aegis_healer/agent/privacy.py"
+    ],
+    "src/aegis_healer/store/__init__.py": [
+      "src/aegis_healer/types.py"
+    ],
+    "src/aegis_healer/store/files.py": [
+      "src/aegis_healer/store/__init__.py",
+      "src/aegis_healer/types.py"
+    ],
+    "src/aegis_healer/types.py": [],
+    "src/aegis_healer/validate.py": [
+      "src/aegis_healer/agent/privacy.py",
+      "src/aegis_healer/mapping.py",
+      "src/aegis_healer/paths.py",
+      "src/aegis_healer/types.py"
+    ],
+    "tests/conftest.py": [],
+    "tests/fakes.py": [],
+    "tests/fixtures/__init__.py": [],
+    "tests/fixtures/models.py": [],
+    "tests/fixtures/payloads.py": [],
+    "tests/test_agent.py": [
+      "tests/fakes.py",
+      "tests/fixtures/models.py",
+      "tests/fixtures/payloads.py"
+    ],
+    "tests/test_cli.py": [
+      "tests/fakes.py",
+      "tests/fixtures/payloads.py"
+    ],
+    "tests/test_codegen.py": [
+      "tests/fixtures/payloads.py"
+    ],
+    "tests/test_detect.py": [
+      "tests/fixtures/models.py",
+      "tests/fixtures/payloads.py"
+    ],
+    "tests/test_healer.py": [
+      "tests/fakes.py",
+      "tests/fixtures/models.py",
+      "tests/fixtures/payloads.py"
+    ],
+    "tests/test_list_pending.py": [],
+    "tests/test_mapping.py": [
+      "tests/fixtures/payloads.py"
+    ],
+    "tests/test_matcher.py": [
+      "tests/fixtures/models.py",
+      "tests/fixtures/payloads.py"
+    ],
+    "tests/test_meaning_cli.py": [
+      "tests/fixtures/payloads.py"
+    ],
+    "tests/test_meaning_config.py": [],
+    "tests/test_meaning_detect.py": [],
+    "tests/test_meaning_healer.py": [],
+    "tests/test_meaning_profile.py": [],
+    "tests/test_meaning_store.py": [
+      "tests/fakes.py",
+      "tests/fixtures/models.py",
+      "tests/fixtures/payloads.py"
+    ],
+    "tests/test_notify.py": [
+      "tests/fakes.py",
+      "tests/fixtures/models.py",
+      "tests/fixtures/payloads.py"
+    ],
+    "tests/test_paths.py": [
+      "tests/fixtures/models.py",
+      "tests/fixtures/payloads.py"
+    ],
+    "tests/test_pipeline.py": [
+      "tests/fakes.py",
+      "tests/fixtures/models.py",
+      "tests/fixtures/payloads.py"
+    ],
+    "tests/test_privacy.py": [
+      "tests/fakes.py",
+      "tests/fixtures/models.py",
+      "tests/fixtures/payloads.py"
+    ],
+    "tests/test_quarantine.py": [
+      "tests/fakes.py",
+      "tests/fixtures/models.py",
+      "tests/fixtures/payloads.py"
+    ],
+    "tests/test_runlog.py": [
+      "tests/fakes.py",
+      "tests/fixtures/models.py",
+      "tests/fixtures/payloads.py"
+    ],
+    "tests/test_scale.py": [],
+    "tests/test_store.py": [
+      "tests/fakes.py"
+    ],
+    "tests/test_usage.py": [
+      "tests/fakes.py",
+      "tests/fixtures/models.py",
+      "tests/fixtures/payloads.py"
+    ],
+    "tests/test_validate.py": [
+      "tests/fakes.py",
+      "tests/fixtures/models.py",
+      "tests/fixtures/payloads.py"
+    ]
+  }
+}
