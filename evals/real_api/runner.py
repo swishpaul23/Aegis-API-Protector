@@ -17,7 +17,7 @@ from evals.real_api.scoring import Outcome, classify
 # (case, outcome, usage, error): error is a short reason for crashed / agent_error rows.
 Row = tuple[Case, Outcome, Usage, str | None]
 
-MAX_AGENT_ERRORS = 3  # more than this many agent_error rows aborts the agent pass
+MAX_AGENT_ERRORS = 3 # more than this many agent_error rows aborts the agent pass
 
 
 class AgentOutage(RuntimeError):
