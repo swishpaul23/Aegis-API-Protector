@@ -254,6 +254,7 @@ def replay(
     it with `apply_replay` once the released records are safe.
     """
     from aegis_healer.healer import Healer as _Healer
+    from aegis_healer.healer import check_unexpected
 
     key = key_of(model)
     if batch_id is not None:
@@ -262,6 +263,8 @@ def replay(
         batches = quarantine.list(key)
     mappings = healer.store.get_active(key)
     result = ReplayResult()
+    crashed: list[tuple[dict[str, Any], str]] = []
+    checked = 0
     for batch in batches:
         if batch.kind == "meaning":
             status = None if batch.pending_id is None else _fix_status(healer, batch.pending_id)
@@ -271,7 +274,9 @@ def replay(
             if status not in ("approved", "kept"):
                 result.still_blocked += len(batch.records)  # tied to an unresolved fix
                 continue
-        valid, failing = _Healer._split(batch.records, mappings, model)
+        valid, failing, broken = _Healer._split(batch.records, mappings, model)
+        crashed += broken
+        checked += len(batch.records)
         result.released += valid
         result.still_blocked += len(failing)
         if not failing:
@@ -279,6 +284,7 @@ def replay(
         elif valid:
             result.batches_reduced.append(batch.id)
             result.remaining[batch.id] = failing
+    check_unexpected(crashed, checked, key)  # aborts before any file changes
     if remove:  # change files only after every result is collected
         apply_replay(quarantine, result)
     return result

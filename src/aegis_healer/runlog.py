@@ -76,6 +76,8 @@ def run_message(status: str, message: str, privacy: Privacy) -> str:
         return ""
     if message.startswith("Suppressed by rejection"):
         return "suppressed"
+    if "hit an unexpected error" in message:
+        return "unexpected_error"
     if message.startswith("Agent could not produce a valid fix"):
         if "provider unavailable" in message.lower():
             return "provider_unavailable"
