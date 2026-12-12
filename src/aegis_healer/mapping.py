@@ -1,4 +1,11 @@
-"""Apply mapping patches. Every transform is a fixed, named function: no eval, no code."""
+"""Apply mapping patches. Every transform is a fixed, named function: no eval, no code.
+
+Contract: mappings are always applied to raw API records, never to mapped output.
+Quarantine stores raw records and replay starts from them, so applying the active
+mappings again always gives the same result. In-place mappings (source == target, e.g.
+a meaning-drift scale fix on `price`) rely on this: feeding a mapped record back in
+would scale it twice. Pinned by tests/test_raw_only.py.
+"""
 
 from __future__ import annotations
 
@@ -132,6 +139,8 @@ def _map_value(record: dict[str, Any], mapping: FieldMapping) -> Any:
 
 def apply_mappings(record: dict[str, Any], mappings: list[FieldMapping]) -> dict[str, Any]:
     """Return a new record with mappings applied. Missing sources are skipped.
+
+    `record` must be a raw API record (see the module docstring), never mapped output.
 
     Order-independent: every value is read from the original record, all sources are
     removed, then all targets are written. Parents are never pruned, so a required
