@@ -77,6 +77,8 @@ def run_message(status: str, message: str, privacy: Privacy) -> str:
     if message.startswith("Suppressed by rejection"):
         return "suppressed"
     if message.startswith("Agent could not produce a valid fix"):
+        if "provider unavailable" in message.lower():
+            return "provider_unavailable"
         return "budget_exhausted" if "budget" in message.lower() else "agent_error"
     for prefix, code in _FAILED_CODES:
         if message.startswith(prefix):

@@ -3,14 +3,28 @@
 from __future__ import annotations
 
 import os
+import time
 from collections.abc import Callable
 from typing import Any, Protocol, TypedDict
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import END, StateGraph
 
-from aegis_healer.agent import AgentError, BudgetExceeded, ProposalRequest, Usage
+from aegis_healer.agent import (
+    AgentError,
+    BudgetExceeded,
+    ProposalRequest,
+    ProviderUnavailable,
+    Usage,
+)
 from aegis_healer.agent.prompts import SYSTEM_PROMPT, render_request
+from aegis_healer.agent.resilience import (
+    CircuitBreaker,
+    RetryPolicy,
+    default_breaker,
+    retry_call,
+    status_of,
+)
 from aegis_healer.types import MappingPatch, PatchCheck
 
 DEFAULT_MODEL = "claude-haiku-5-5"
@@ -50,6 +64,9 @@ class AgentProposer:
         structured_llm: StructuredLLM | None = None,
         model: str | None = None,
         max_attempts: int = 3,
+        retry_policy: RetryPolicy | None = None,
+        breaker: CircuitBreaker | None = None,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         if structured_llm is None:
             if not os.environ.get("ANTHROPIC_API_KEY"):
@@ -61,10 +78,14 @@ class AgentProposer:
                 # No temperature: newer Claude models reject it (400).
                 max_tokens=2048,
                 timeout=60,
+                max_retries=0,  # our retry policy (backoff, breaker, logging) is the only one
             )
             structured_llm = llm.with_structured_output(MappingPatch, include_raw=True)
         self.llm = structured_llm
         self.max_attempts = max_attempts
+        self.retry_policy = retry_policy or RetryPolicy()
+        self.breaker = breaker or default_breaker()
+        self.sleep = sleep
         self.last_usage = Usage()
 
     def propose(
@@ -84,8 +105,23 @@ class AgentProposer:
             if budget is not None and self.last_usage.calls >= budget:
                 raise BudgetExceeded(["LLM call budget exhausted"])
             self.last_usage.calls += 1
+            if not self.breaker.allow():
+                raise ProviderUnavailable(["provider unavailable (circuit open)"])
             try:
-                result = self.llm.invoke(messages)
+                result = retry_call(
+                    lambda: self.llm.invoke(messages), self.retry_policy, sleep=self.sleep
+                )
+            except ProviderUnavailable:
+                self.breaker.record_failure()
+                raise
+            except Exception as exc:
+                self.breaker.record_success()  # the provider answered: it is reachable
+                status = status_of(exc)
+                if status is not None:  # 400/401/403...: retrying or re-prompting won't help
+                    raise AgentError([f"provider rejected the request (HTTP {status})"]) from None
+                return {"patch": None, "attempts": attempts, "errors": [_short(exc)], "ok": False}
+            self.breaker.record_success()
+            try:
                 if isinstance(result, dict) and "parsed" in result:  # include_raw output
                     usage = getattr(result.get("raw"), "usage_metadata", None) or {}
                     self.last_usage.input_tokens += usage.get("input_tokens") or 0
@@ -98,7 +134,7 @@ class AgentProposer:
                     if isinstance(result, MappingPatch)
                     else MappingPatch.model_validate(result)
                 )
-            except Exception as exc:  # malformed output or API error: retry with the error
+            except Exception as exc:  # malformed output: retry with the error
                 return {"patch": None, "attempts": attempts, "errors": [_short(exc)], "ok": False}
             patch = MappingPatch(
                 mappings=[m.model_copy(update={"origin": "agent"}) for m in patch.mappings],

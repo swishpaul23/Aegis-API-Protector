@@ -30,7 +30,7 @@ class RetryPolicy:
     deadline_s: float = 180.0  # total time budget for one call, retries included
 
 
-def _status(exc: BaseException) -> int | None:
+def status_of(exc: BaseException) -> int | None:
     status = getattr(exc, "status_code", None)
     if status is None:
         status = getattr(getattr(exc, "response", None), "status_code", None)
@@ -48,7 +48,7 @@ def is_transient(exc: BaseException) -> bool:
         exc, anthropic.APITimeoutError | anthropic.APIConnectionError
     ):
         return True
-    status = _status(exc)
+    status = status_of(exc)
     return status is not None and (status == 429 or status >= 500)
 
 
