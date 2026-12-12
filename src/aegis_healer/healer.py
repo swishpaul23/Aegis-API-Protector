@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from aegis_healer.agent import AgentError, BudgetExceeded, ProposalRequest, Proposer, Usage
 from aegis_healer.agent.privacy import Privacy, has_data_like_segment, mask_path, prepare_samples
 from aegis_healer.detect import detect_drift, soft_missing
+from aegis_healer.logs import current_run_id
 from aegis_healer.mapping import apply_mappings
 from aegis_healer.matcher import match
 from aegis_healer.meaning.config import MeaningConfig, load_config
@@ -594,6 +595,7 @@ class Healer:
             pending_id=result.pending_id,
             usage=result.usage,
             message=run_message(result.status, result.message, self.privacy),
+            run_id=current_run_id(),
         )
         try:
             append_run(root, record)

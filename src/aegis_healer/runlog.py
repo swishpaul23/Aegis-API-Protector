@@ -26,6 +26,7 @@ class RunRecord(BaseModel):
     pending_id: int | None = None
     usage: Usage = Field(default_factory=Usage)
     message: str = ""
+    run_id: str | None = None  # groups the lines of one CLI or pipeline run
 
 
 def append_run(root: Path, record: RunRecord) -> None:
