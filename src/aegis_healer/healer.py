@@ -660,6 +660,11 @@ class Healer:
                 log.warning("could not quarantine records: %s", type(exc).__name__)
             if result.schema_status in ("ok", "healed"):
                 result.quarantine_id = result.meaning_quarantine_id
+        if count:
+            try:
+                quarantine.warn_if_large(key)
+            except (OSError, ValueError):
+                pass
         return count
 
     def _log_run(self, model: type[BaseModel], result: HealResult, count: int) -> None:

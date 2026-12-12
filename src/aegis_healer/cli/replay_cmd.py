@@ -11,7 +11,13 @@ import typer
 from aegis_healer.cli.common import console, error_text, get_store, load_model, safe
 from aegis_healer.healer import Healer
 from aegis_healer.paths import model_key
-from aegis_healer.quarantine import Quarantine, apply_replay, atomic_write, discard_batches
+from aegis_healer.quarantine import (
+    MAX_AGE_DAYS,
+    Quarantine,
+    apply_replay,
+    atomic_write,
+    discard_batches,
+)
 from aegis_healer.quarantine import replay as run_replay
 
 
@@ -30,6 +36,12 @@ def replay(
     discard_dead: Annotated[
         bool, typer.Option("--discard-dead", help="Delete batches that belong to rejected fixes")
     ] = False,
+    expire_days: Annotated[
+        int,
+        typer.Option(
+            min=0, help="Export and remove batches older than this many days first (0: never)"
+        ),
+    ] = MAX_AGE_DAYS,
     db: Annotated[str | None, typer.Option(help="Store folder (default .aegis)")] = None,
 ) -> None:
     """Re-check quarantined records with the current mappings and release the valid ones."""
@@ -44,6 +56,15 @@ def replay(
         if not found:
             console.print(f"[red]✗ No quarantine batch {safe(batch)} for {safe(model)}.[/red]")
             raise typer.Exit(1)
+    if expire_days:
+        expired = quarantine.expire(expire_days, model_key(cls))
+        if expired.records:
+            console.print(
+                f"Exported {expired.records} expired record(s) to {safe(expired.export_dir)} "
+                "(raw data: review, then delete)."
+            )
+        if expired.failed:
+            console.print(f"[red]✗ Could not expire {len(expired.failed)} batch(es).[/red]")
     healer = Healer(store=store, proposer=None)  # replay never calls the LLM
     try:
         result = run_replay(quarantine, healer, cls, batch, remove=False)
